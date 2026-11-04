@@ -8,6 +8,6 @@
     ],
     "dependencies": [],
     "version": "1.2.4",
-    "hash": "0ccf68c82625052e8f2a24e4faa311e1",
+    "hash": "29bb8f32e5dd1ba350e02785e589239b",
     "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Hyperion-kernel.tar.gz"
 }

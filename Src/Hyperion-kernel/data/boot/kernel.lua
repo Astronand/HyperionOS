@@ -357,6 +357,11 @@ kernel.loadingModule="kernel"
 kernel.perTaskHooks={}
 kernel.mainHooks={}
 kernel.runhooks={}
+local loadedmodules={}
+
+function kernel.getLoadedModules()
+    return table.deepcopy(loadedmodules)
+end
 
 -- args {taskobj, pid}
 function kernel.execPerTask(func, prior)
@@ -430,7 +435,7 @@ kernel.syscalls["getHostname"]=function() return kernel.hostname end
 kernel.syscalls["getHost"]=function() return kernel.apis._HOST end
 kernel.syscalls["version"]=function() return kernel.version end
 kernel.syscalls["setHostname"]=function(name) if kernel.uid~=0 then error("Permission denied") end kernel.hostname=name end
-kernel.syscalls["arch"]=function() return arch end
+kernel.syscalls["arch"]=function() return kernel.arch end
 kernel.syscalls["sysdump"]=function()
     local rv={}
     for i,v in pairs(kernel.syscalls) do
@@ -465,6 +470,7 @@ kernel.log("Running modules")
 for _,p in ipairs(modules) do
     for _,v in ipairs(p) do
         kernel.loadingModule=v
+        EFI:yield()
         if not kernel.denied[v] then
             if kernel.config.showModLoad then kernel.log("Loading module "..v, "DBUG", 0x00FFFF) end
             local code=ifs.readAllText("/lib/modules/"..v)
@@ -476,6 +482,7 @@ for _,p in ipairs(modules) do
             local status, err = xpcall(func,debug.traceback, kernel)
             if not status then kernel.panic("ModuRunErr: "..tostring(err)) end
             if kernel.config.showModLoad then kernel.log("Loaded module "..v, "DBUG", 0x00FFFF) end
+            loadedmodules[#loadedmodules+1]=v
             if kernel.config.moreLogsaves then kernel.saveLog() end
         else
             if kernel.config.showModLoad then kernel.log("Denied module "..v, "DBUG", 0xFF0000) end

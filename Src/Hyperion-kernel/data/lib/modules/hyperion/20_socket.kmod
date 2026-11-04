@@ -160,7 +160,19 @@ function socket.recv(fd, amount)
         return nil, "EOPNOTSUPP"
     end
 
-    return fdo.handle.read(amount)
+    local ret = fdo.handle.read(amount)
+    if ret==nil or ret=="" then
+        kernel.currentTask.io=function()
+            ret = fdo.handle.read(amount)
+            if ret~=nil and ret~="" then
+                return ret
+            end
+        end
+        kernel.currentTask.status="D"
+        return
+    else
+        return ret
+    end
 end
 
 function socket.sockshutdown(fd)

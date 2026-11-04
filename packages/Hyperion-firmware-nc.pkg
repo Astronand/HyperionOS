@@ -1,0 +1,12 @@
+{
+    "id": "Hyperion-firmware-nc",
+    "description": "firmware for NeetComputers",
+    "authors": [
+        "Hyperion",
+        "Spsf"
+    ],
+    "dependencies": [],
+    "version": "1.0.0",
+    "hash": "41a9508e3560b5e5ed55bba140185aad",
+    "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Hyperion-firmware-nc.tar.gz"
+}

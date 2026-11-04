@@ -7,6 +7,6 @@
     ],
     "dependencies": [],
     "version": "1.2.0",
-    "hash": "3d0e55dd8dacd8b410572c559715c2a8",
+    "hash": "d04e57a5f2d7418478380e725b9c145f",
     "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/lua.tar.gz"
 }

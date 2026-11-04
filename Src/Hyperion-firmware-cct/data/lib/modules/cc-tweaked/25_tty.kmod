@@ -249,9 +249,14 @@ kernel.devfs.data["input"]["keyboard1"] = function(op, mode)
                         rv=rv..event[1]
                     end
                 end
-                ---@diagnostic disable-next-line: cast-local-type
-                if rv=="" then rv=nil end
-                return rv
+                if rv~="" then return rv end
+                local task=kernel.currentTask
+                task.status="D"
+                task.io=function()
+                    local event = {fifo.pop()}
+                    if event[1] then return event[1] end
+                end
+                return nil
             end,
             gctrl=function()
                 return serializeBool(kernel.cct.ctrl)..";"..serializeBool(kernel.cct.alt)

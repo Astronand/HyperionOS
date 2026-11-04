@@ -239,6 +239,7 @@ if kernel.EFI.getEEPROM then
                     write=function(data)
                         if firstwrite then
                             kernel.EFI:setEEPROM(data)
+                            firstwrite=false
                         else
                             kernel.EFI:setEEPROM(kernel.EFI:getEEPROM()..data)
                         end
@@ -276,6 +277,7 @@ if kernel.EFI.getNvram then
                     write=function(data)
                         if firstwrite then
                             kernel.EFI:setNvram(data)
+                            firstwrite=false
                         else
                             kernel.EFI:setNvram(kernel.EFI:getNvram()..data)
                         end

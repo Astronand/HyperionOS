@@ -352,10 +352,11 @@ tclear()
 
 local running = true
 while running do
-    local map = buildScreenMap()
-
     local key = syscall.read(0)
-    if key and key ~= "" then
+    if not key or key == "" then
+        sleep(0.02)
+    else
+        local map = buildScreenMap()
         local b = key:byte(1)
         if     key == "[A"  then moveCursorUp(map); dirty=true
         elseif key == "[B"  then moveCursorDown(map); dirty=true
