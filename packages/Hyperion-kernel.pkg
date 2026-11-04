@@ -7,7 +7,7 @@
         "Spsf"
     ],
     "dependencies": [],
-    "version": "1.2.4",
-    "hash": "29bb8f32e5dd1ba350e02785e589239b",
+    "version": "1.2.5",
+    "hash": "cc9854d85907ab602c641c37ab62e790",
     "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Hyperion-kernel.tar.gz"
 }

@@ -8,7 +8,7 @@
         "Hyperion-kernel",
         "Hyperion-core"
     ],
-    "version": "1.2.4",
-    "hash": "aa030c94b32efce1387af837bd5e72c5",
+    "version": "1.2.5",
+    "hash": "8c2176b3e8b06f6089bb0181c6060672",
     "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/HyperionOS-bones.tar.gz"
 }
