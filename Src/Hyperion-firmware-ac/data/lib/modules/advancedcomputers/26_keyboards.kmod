@@ -78,15 +78,24 @@ for addr, typ in kernel.oc.component.list("keyboard") do
             elseif op=="open" then
                 local h = {
                     read=function(amount)
+                        amount = amount or 1
                         local rv=""
-                        for i=1, amount or 1 do
+                        for i=1, amount do
                             local event = {kernel.oc.keyboards[addr].events.pop()}
                             if event[1] then
                                 rv=rv..event[1]
+                            else
+                                break
                             end
                         end
-                        if rv=="" then rv=nil end
-                        return rv
+                        if rv~="" then return rv end
+                        local task=kernel.currentTask
+                        task.status="D"
+                        task.io=function()
+                            local event = {kernel.oc.keyboards[addr].events.pop()}
+                            if event[1] then return event[1] end
+                        end
+                        return nil
                     end,
                     write=function(content)
                     end,

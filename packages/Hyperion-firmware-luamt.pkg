@@ -1,0 +1,9 @@
+{
+    "id": "Hyperion-firmware-luamt",
+    "description": "No description provided",
+    "authors": [],
+    "dependencies": [],
+    "version": "0.0.0",
+    "hash": "306acf9f483dba3eaff018899d6c20cb",
+    "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Hyperion-firmware-luamt.tar.gz"
+}

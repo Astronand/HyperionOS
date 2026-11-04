@@ -149,7 +149,7 @@ local function creategfx(term, id)
             term.setPixel(x,y,aprox(c))
         end,
         gpixel=function(x,y)
-            return term.getPixel()
+            return term.getPixel(x,y)
         end,
         drawFB=function(x,y,fb,w)
             local f=splitFramebufferToStrings(fb,w)

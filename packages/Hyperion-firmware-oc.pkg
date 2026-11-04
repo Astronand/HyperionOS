@@ -4,10 +4,11 @@
     "authors": [
         "Hyperion",
         "Astronand",
-        "Xtimhedae"
+        "Xtimhedae",
+        "Spsf"
     ],
     "dependencies": [],
     "version": "1.0.0",
-    "hash": "164db01c04cd35b1220ac7e3b0c6d9c1",
+    "hash": "3e8e8e2e5f4657e4f17789520123dbdf",
     "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Hyperion-firmware-oc.tar.gz"
 }

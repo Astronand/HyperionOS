@@ -292,6 +292,8 @@ local function getUserInput(prompt, history)
                 input=string.sub(input,1,cursor-1)..key..string.sub(input,cursor)
                 cursor=cursor+1;dirty=true
             end
+        else
+            sleep(0.02)
         end
         local nb = (math.floor(syscall.getUptime() / 500) % 2) == 0
         if nb ~= blink then blink = nb; dirty = true end

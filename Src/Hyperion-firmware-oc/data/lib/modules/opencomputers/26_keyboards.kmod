@@ -7,19 +7,19 @@ local kbidx=0
 local keyboard = {}
 
 keyboard.keys = {
-  back            = 0x0E, -- backspace
+  back            = 0x0E,
   delete          = 0xD3,
   down            = 0xD0,
   enter           = 0x1C,
   home            = 0xC7,
   lcontrol        = 0x1D,
   left            = 0xCB,
-  lmenu           = 0x38, -- left Alt
+  lmenu           = 0x38,
   lshift          = 0x2A,
   pageDown        = 0xD1,
   rcontrol        = 0x9D,
   right           = 0xCD,
-  rmenu           = 0xB8, -- right Alt
+  rmenu           = 0xB8,
   rshift          = 0x36,
   space           = 0x39,
   tab             = 0x0F,
@@ -32,8 +32,6 @@ kernel.oc.keys=keyboard.keys
 for i=0, 255 do
     kernel.oc.keys[string.char(i)]=i
 end
-
--------------------------------------------------------------------------------
 
 function keyboard.isAltDown(addr)
   return kbs[addr].pressedCodes[keyboard.keys.lmenu] or kbs[addr].pressedCodes[keyboard.keys.rmenu]
@@ -78,15 +76,24 @@ for addr, typ in kernel.oc.component.list("keyboard") do
             elseif op=="open" then
                 local h = {
                     read=function(amount)
+                        amount = amount or 1
                         local rv=""
-                        for i=1, amount or 1 do
+                        for i=1, amount do
                             local event = {kernel.oc.keyboards[addr].events.pop()}
                             if event[1] then
                                 rv=rv..event[1]
+                            else
+                                break
                             end
                         end
-                        if rv=="" then rv=nil end
-                        return rv
+                        if rv~="" then return rv end
+                        local task=kernel.currentTask
+                        task.status="D"
+                        task.io=function()
+                            local event = {kernel.oc.keyboards[addr].events.pop()}
+                            if event[1] then return event[1] end
+                        end
+                        return nil
                     end,
                     write=function(content)
                     end,

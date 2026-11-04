@@ -16,7 +16,7 @@
         "Hypersplash",
         "math"
     ],
-    "version": "1.2.4",
-    "hash": "77e9072b72ed42823723af56d8f35fe8",
+    "version": "1.2.5",
+    "hash": "643c2338676ee16002c73cba2139ed23",
     "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/HyperionOS-full.tar.gz"
 }

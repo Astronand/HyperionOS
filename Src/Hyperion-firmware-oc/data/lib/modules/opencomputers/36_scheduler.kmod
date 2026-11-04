@@ -10,13 +10,15 @@ local lambda_var    = 0.02
 local k_min         = 0.5
 local k_max         = 0.5
 local B             = 0.01
-local nextyield=0
 
 function kernel.main()
     kernel.log("Starting main loop...")
     kernel.saveLog()
     local stopLog=5
     local logTasks=100
+
+    local burstSteps = 0
+    local maxBurstSteps = 64
 
     while not kernel.exitMain do
         if kernel.config.logTasks then
@@ -121,6 +123,11 @@ function kernel.main()
                     end
                 end
             end
+        end
+
+        burstSteps = burstSteps + N
+        if N == 0 or burstSteps >= maxBurstSteps then
+            burstSteps = 0
             kernel.EFI:yield()
         end
 
