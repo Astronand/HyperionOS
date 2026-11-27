@@ -103,7 +103,14 @@ local function spawnShell(username, uid, shell, homedir)
 
     local shellfunc, err = load(fs.readAllText(shell))
 
-    local ok, err = pcall(syscall.spawn, shellfunc, username .. ":shell", nil,nil,nil,true)
+    local function loader()
+        syscall.open("/dev/input/keyboard1", "r")
+        syscall.open("/dev/tty/1", "w")
+        syscall.open("/dev/null", "w")
+        shellfunc()
+    end
+
+    local ok, err = pcall(syscall.spawn, loader, username .. ":shell", nil,nil,nil,true)
     if not ok then
         syscall.write(1, "login: failed to launch shell: " .. tostring(err) .. "\n")
         sleep(2)

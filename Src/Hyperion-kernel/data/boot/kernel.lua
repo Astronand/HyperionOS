@@ -27,19 +27,19 @@ kernel.sleep=sleep
 _G.sleep=nil
 local windowsExp = false
 
-function kernel.log(msg, level, c, nopanic)
+function kernel.log(msg, tag, c, nopanic)
     local f=function()
         c=c or 0x6D6D6D
-        kernel.LOG_Text = kernel.LOG_Text..tostring(EFI:date()).." "..kernel.users[kernel.uid].." "..kernel.process.."["..tostring(level or "INFO").."]: "..msg.."\n"
+        kernel.LOG_Text = kernel.LOG_Text..tostring(EFI:date()).." "..kernel.users[kernel.uid].." "..kernel.process.."["..tostring(tag or "INFO").."]: "..msg.."\n"
         if kernel.status == "start" then
             screen:setTextColor(c)
-            screen:print(tostring(EFI:date()).." "..kernel.users[kernel.uid].." "..kernel.process.."["..tostring(level or "INFO").."]: "..msg)
+            screen:print(tostring(EFI:date()).." "..kernel.users[kernel.uid].." "..kernel.process.."["..tostring(tag or "INFO").."]: "..msg)
         elseif kernel.status == "term" then
             kernel.standbyTask=kernel.currentTask
             kernel.currentTask=kernel.kernelTask
             local file=kernel.vfs.open("/dev/console", "w")
             kernel.vfs.devctl(file,"sfgc",c)
-            kernel.vfs.write(file,tostring(EFI:date()).." "..kernel.users[kernel.uid].." "..kernel.process.."["..tostring(level or "INFO").."]: "..msg.."\n")
+            kernel.vfs.write(file,tostring(EFI:date()).." "..kernel.users[kernel.uid].." "..kernel.process.."["..tostring(tag or "INFO").."]: "..msg.."\n")
             kernel.vfs.close(file)
             kernel.currentTask=kernel.standbyTask
         end
@@ -379,7 +379,16 @@ function kernel.runWhenLoaded(func)
     kernel.runhooks[#kernel.runhooks+1] = func
     return #kernel.runhooks
 end
-
+--[[
+function kernel.loadModule(data)
+    if kernel.vfs.exists(data) then
+        local f=kernel.vfs.open(data,"r")
+        data=kernel.vfs.read(1024*1024*4)
+        kernel.vfs.close(f)
+    end
+    local func=load(data, "RuntimeModule")
+end
+]]
 kernel.kernelTask = {
     name="kernel",
     status="R",

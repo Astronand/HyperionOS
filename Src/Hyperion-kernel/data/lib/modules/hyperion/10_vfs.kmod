@@ -1,9 +1,13 @@
 --:Minify:--
+---@type HyperionOS.kernel
 local kernel = ...
+
+---@type HyperionOS.kernel.vfs
 local vfs = {}
 kernel.vfs = vfs
 vfs.mounts = {}
 vfs.disks = kernel.disks
+vfs.openfiles = {}
 
 -- Metafile format (version 2)
 -- File header:   1 byte  = version (0x02)

@@ -1,15 +1,7 @@
 {
-    "Lua.diagnostics.globals": [
-        "isEqualToAny",
-        "isEqualToAll",
-        "syscall",
-        "printf",
-        "printInline",
-        "toHex",
-        "userinput"
+    "Lua.workspace.library": [
+        "./typings"
     ],
-    "Lua.diagnostics.disable": [
-        "need-check-nil",
-        "param-type-mismatch"
-    ]
+    "Lua.workspace.checkThirdParty": false,
+    "Lua.diagnostics.globals": []
 }
