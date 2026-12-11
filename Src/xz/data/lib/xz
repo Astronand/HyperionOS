@@ -1,3 +1,4 @@
+--:Minify:--
 --[[
     XZ/LZMA decompressor ported from https://github.com/pts/muxzcat
     Licensed under GNU GPL 2.0 or later

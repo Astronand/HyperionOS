@@ -1,0 +1,18 @@
+{
+    "id": "lz4",
+    "description": "LZ4 for Hyperion using kernel implementation",
+    "authors": [
+        "Hyperion",
+        "Astronand"
+    ],
+    "dependencies": [],
+    "version": "1.0",
+    "tarball": "http://localhost:8000/packages/raw/lz4.tar",
+    "tarball_hash": "0ad3b3af6a23563011371aad4e161d13",
+    "gz": "http://localhost:8000/packages/raw/lz4.tar.gz",
+    "gz_hash": "8da277c63d79c34348307376aa384f7a",
+    "zstd": "http://localhost:8000/packages/raw/lz4.tar.zst",
+    "zstd_hash": "49320dd5ffcaeea2f96a1a3f4e195049",
+    "lz4": "http://localhost:8000/packages/raw/lz4.tar.lz4",
+    "lz4_hash": "3c5bb14951aac34f46b77977f87895f0"
+}

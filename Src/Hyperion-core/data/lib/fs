@@ -5,11 +5,9 @@ function fs.open(path, mode)
     local fd=syscall.open(path,mode)
     local ret={
         close=function()
-            -- close file
             return syscall.close(fd)
         end,
         flush=function()
-            -- close and reopen file to flush buffers
             syscall.fsync(fd)
         end
     }
@@ -19,7 +17,7 @@ function fs.open(path, mode)
             return data
         end
         ret.readAll=function(chunkSize)
-            local chunks={} -- to store read chunks
+            local chunks={}
             while true do
                 local chunk=syscall.read(fd,chunkSize or 65536)
                 if chunk==nil or #chunk==0 then break end
@@ -28,21 +26,19 @@ function fs.open(path, mode)
             return table.concat(chunks)
         end
         ret.readLine = function(chunkSize)
-            local buffer = {}                -- stores leftover data
-            local buffer_str = ""            -- concatenated buffer
-            local chunk_size = chunkSize or 65536          -- adjust chunk size for performance
+            local buffer = {}
+            local buffer_str = ""
+            local chunk_size = chunkSize or 65536
             local eof = false
 
             while true do
-                -- Try to find a newline in the current buffer
                 local line_end = buffer_str:find("\n")
                 if line_end then
                     local line = buffer_str:sub(1, line_end - 1)
                     buffer_str = buffer_str:sub(line_end + 1)
                     return line
                 end
-            
-                -- If EOF was reached previously and buffer is empty, stop
+
                 if eof then
                     if buffer_str ~= "" then
                         local last_line = buffer_str
@@ -52,8 +48,7 @@ function fs.open(path, mode)
                         return nil
                     end
                 end
-            
-                -- Read the next chunk
+
                 local chunk = syscall.read(fd, chunk_size)
                 if not chunk or chunk == "" then
                     eof = true
@@ -64,12 +59,10 @@ function fs.open(path, mode)
         end
     elseif mode=="w" then
         ret.write=function(data)
-            -- write data to file
             return syscall.write(fd,data)
         end
     elseif mode=="a" then
         ret.write=function(data)
-            -- append data to file
             return syscall.write(fd,data)
         end
     else

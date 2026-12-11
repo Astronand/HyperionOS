@@ -7,13 +7,19 @@
     ],
     "dependencies": [
         "tar",
-        "deflate",
+        "~deflate",
         "json",
-        "minify",
+        "~minify",
         "bit32",
         "Hyperion-core"
     ],
     "version": "1.0.0",
-    "hash": "954f715c81bf12a0b8099be76f0d3560",
-    "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/spm.tar.gz"
+    "tarball": "http://localhost:8000/packages/raw/spm.tar",
+    "tarball_hash": "4c819b971446dab64f5b62ef0494f11f",
+    "gz": "http://localhost:8000/packages/raw/spm.tar.gz",
+    "gz_hash": "556af381a9024df78f52bb3964534595",
+    "zstd": "http://localhost:8000/packages/raw/spm.tar.zst",
+    "zstd_hash": "cc464208631cf72b66f0c07678552727",
+    "lz4": "http://localhost:8000/packages/raw/spm.tar.lz4",
+    "lz4_hash": "771c2b42b5ec834bafcc4c6dbf863e03"
 }

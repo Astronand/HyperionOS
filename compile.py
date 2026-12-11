@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 
+import gzip
 import hashlib
+import io
 import json
-import shutil, io
-import tarfile, gzip
+import shutil
+import subprocess
+import tarfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -11,11 +14,11 @@ SOURCE = ROOT / "Src"
 PACKAGE_ROOT = ROOT / "packages"
 PACKAGE_DIR = PACKAGE_ROOT / "raw"
 
-# main repo
-API_ROOT = "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main"
+# Main repo
+# API_ROOT = "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main"
 
-# local repo
-#API_ROOT = "http://localhost:8000"
+# Local repo
+API_ROOT = "http://localhost:8000"
 
 DEFAULT_VERSION = "0.0.0"
 DEFAULT_DESCRIPTION = "No description provided"
@@ -27,7 +30,7 @@ def debug(message):
     print(f"[COMPILE] {message}", flush=True)
 
 
-def sha256(path):
+def file_hash(path):
     hasher = hashlib.md5()
 
     with open(path, "rb") as file:
@@ -38,10 +41,28 @@ def sha256(path):
 
 
 def exclude(info):
-    blocked = (".git", "__pycache__", ".pyc")
+    parts = info.name.split("/")
 
-    if any(item in info.name.split("/") for item in blocked):
+    if ".git" in parts or "__pycache__" in parts:
         return None
+
+    if info.name.endswith(".pyc"):
+        return None
+
+    return info
+
+
+def reproducible_filter(info):
+    info = exclude(info)
+
+    if info is None:
+        return None
+
+    info.mtime = 0
+    info.uid = 0
+    info.gid = 0
+    info.uname = ""
+    info.gname = ""
 
     return info
 
@@ -50,7 +71,7 @@ def read_file(folder, names, default):
     for name in names:
         file = folder / name
 
-        if file.exists():
+        if file.is_file():
             return file.read_text(encoding="utf-8").strip()
 
     return default
@@ -89,49 +110,105 @@ def read_dependencies(folder):
 
     return dependencies if dependencies else DEFAULT_DEPENDENCIES
 
-def reproducible_filter(info):
-    info.mtime = 0
-    info.uid = 0
-    info.gid = 0
-    info.uname = ""
-    info.gname = ""
 
-    return info
+def require_compressor(command):
+    executable = shutil.which(command)
+
+    if executable is None:
+        raise RuntimeError(
+            f"Missing compressor: {command}. "
+            f"Install {command} and try again."
+        )
+
+    return executable
+
+
+def compress_external(command, arguments, data):
+    executable = require_compressor(command)
+
+    process = subprocess.run(
+        [executable, *arguments],
+        input=data,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+
+    if process.returncode != 0:
+        error = process.stderr.decode(
+            "utf-8",
+            errors="replace",
+        ).strip()
+
+        raise RuntimeError(
+            f"{command} compression failed: "
+            f"{error or 'Unknown error'}"
+        )
+
+    return process.stdout
+
+
+def create_tar(folder):
+    tar_data = io.BytesIO()
+
+    with tarfile.open(
+        fileobj=tar_data,
+        mode="w",
+        format=tarfile.PAX_FORMAT,
+    ) as archive:
+        archive.add(
+            folder,
+            arcname=folder.name,
+            filter=reproducible_filter,
+        )
+
+    return tar_data.getvalue()
+
+
+def write_archive(path, data):
+    with open(path, "wb") as file:
+        file.write(data)
+
+    digest = file_hash(path)
+
+    debug(f"Generated {path.name}: {digest}")
+
+    return digest
 
 
 def create_package(folder):
     name = folder.name
 
-    tarball = PACKAGE_DIR / f"{name}.tar.gz"
-    pkg_file = PACKAGE_ROOT / f"{name}.pkg"
-
-    if tarball.exists():
-        debug(f"Replacing {tarball.name}")
-        tarball.unlink()
-
     debug(f"Packing {name}")
 
-    # Create deterministic TAR
-    tar_data = io.BytesIO()
+    tar_data = create_tar(folder)
 
-    with tarfile.open(fileobj=tar_data, mode="w") as archive:
-        archive.add(
-            folder,
-            arcname=name,
-            filter=reproducible_filter,
-        )
+    tar_path = PACKAGE_DIR / f"{name}.tar"
+    tar_hash = write_archive(tar_path, tar_data)
 
-    # Create deterministic gzip
-    compressed = gzip.compress(
-        tar_data.getvalue(),
+    gzip_path = PACKAGE_DIR / f"{name}.tar.gz"
+    gzip_data = gzip.compress(
+        tar_data,
         compresslevel=9,
         mtime=0,
     )
+    gzip_hash = write_archive(gzip_path, gzip_data)
 
-    with open(tarball, "wb") as file:
-        file.write(compressed)
+    zstd_path = PACKAGE_DIR / f"{name}.tar.zst"
+    zstd_data = compress_external(
+        "zstd",
+        ["-q", "-19", "-T1", "-c"],
+        tar_data,
+    )
+    zstd_hash = write_archive(zstd_path, zstd_data)
 
-    package_hash = sha256(tarball)
+    lz4_path = PACKAGE_DIR / f"{name}.tar.lz4"
+    lz4_data = compress_external(
+        "lz4",
+        ["-q", "-12", "-c"],
+        tar_data,
+    )
+    lz4_hash = write_archive(lz4_path, lz4_data)
 
     metadata = {
         "id": name,
@@ -147,18 +224,29 @@ def create_package(folder):
             ["version.txt"],
             DEFAULT_VERSION,
         ),
-        "hash": package_hash,
-        "tarball": f"{API_ROOT}/packages/raw/{name}.tar.gz",
+
+        "tarball": f"{API_ROOT}/packages/raw/{name}.tar",
+        "tarball_hash": tar_hash,
+
+        "gz": f"{API_ROOT}/packages/raw/{name}.tar.gz",
+        "gz_hash": gzip_hash,
+
+        "zstd": f"{API_ROOT}/packages/raw/{name}.tar.zst",
+        "zstd_hash": zstd_hash,
+
+        "lz4": f"{API_ROOT}/packages/raw/{name}.tar.lz4",
+        "lz4_hash": lz4_hash,
     }
+
+    pkg_file = PACKAGE_ROOT / f"{name}.pkg"
 
     with open(pkg_file, "w", encoding="utf-8") as file:
         json.dump(metadata, file, indent=4)
         file.write("\n")
 
     debug(f"Generated {pkg_file.name}")
-    debug(f"{name}: {package_hash}")
 
-    return tarball
+    return tar_path, gzip_path, zstd_path, lz4_path
 
 def load_spm():
     spm_file = ROOT / "spm.json"
@@ -167,7 +255,7 @@ def load_spm():
         return {
             "refs": {},
             "maintainers": [],
-            "packages": {}
+            "packages": {},
         }
 
     with open(spm_file, "r", encoding="utf-8") as file:
@@ -189,7 +277,9 @@ def update_spm():
         with open(pkg, "r", encoding="utf-8") as file:
             metadata = json.load(file)
 
-        packages[metadata["id"]] = f"{API_ROOT}/packages/{pkg.name}"
+        packages[metadata["id"]] = (
+            f"{API_ROOT}/packages/{pkg.name}"
+        )
 
     spm["packages"] = packages
     spm["self"] = f"{API_ROOT}/spm.json"
@@ -200,23 +290,37 @@ def update_spm():
 
     debug("Generated spm.json")
 
+
 def main():
-    if not SOURCE.exists():
+    if not SOURCE.is_dir():
         debug("Src directory missing")
         return 1
 
-    if PACKAGE_ROOT.exists():
-        shutil.rmtree(PACKAGE_ROOT)
+    try:
+        require_compressor("zstd")
+        require_compressor("lz4")
 
-    PACKAGE_DIR.mkdir(parents=True, exist_ok=True)
+        if PACKAGE_ROOT.exists():
+            shutil.rmtree(PACKAGE_ROOT)
 
-    for folder in sorted(SOURCE.iterdir()):
-        if folder.is_dir():
-            create_package(folder)
+        PACKAGE_DIR.mkdir(parents=True, exist_ok=True)
+        count = 0
 
-    update_spm()
-    debug("Complete")
-    return 0
+        for folder in sorted(SOURCE.iterdir()):
+            if folder.is_dir():
+                create_package(folder)
+                count += 1
+
+        update_spm()
+        debug(f"Compiled {count} packages")
+        debug(f"Generated {count * 3} tarballs")
+        debug("Complete")
+
+        return 0
+
+    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+        debug(f"Error: {error}")
+        return 1
 
 
 if __name__ == "__main__":

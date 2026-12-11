@@ -17,6 +17,12 @@
         "math"
     ],
     "version": "1.2.5",
-    "hash": "643c2338676ee16002c73cba2139ed23",
-    "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/HyperionOS-full.tar.gz"
+    "tarball": "http://localhost:8000/packages/raw/HyperionOS-full.tar",
+    "tarball_hash": "d662e850b8a51bc7e62c2eeb11fc1d80",
+    "gz": "http://localhost:8000/packages/raw/HyperionOS-full.tar.gz",
+    "gz_hash": "74e7eda7f5beb67a6b45af6d0cd815be",
+    "zstd": "http://localhost:8000/packages/raw/HyperionOS-full.tar.zst",
+    "zstd_hash": "336509287d1f874d793ff0810b24275d",
+    "lz4": "http://localhost:8000/packages/raw/HyperionOS-full.tar.lz4",
+    "lz4_hash": "77672e79abb9e2a6c29a79ac97846249"
 }

@@ -21,6 +21,8 @@ local kernel={}
 ---@field cache {preload:{}} unused
 ---@field unixSockets table unixSockets table
 ---@field config HyperionOS.kernel.config
+---@field currentTask HyperionOS.types.task
+---@field disks table<string|"$",HyperionOS.types.disk>
 
 kernel._G=_G
 kernel.sleep=sleep

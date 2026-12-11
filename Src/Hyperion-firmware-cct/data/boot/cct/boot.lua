@@ -1,4 +1,4 @@
---:Minify:--
+--:Minify:--!lz4
 local BOOT_DRIVE_PATH = ({...})[1] or "/$"
 ---@diagnostic disable-next-line: undefined-global
 local lterm = term
@@ -114,8 +114,7 @@ local ok, err = xpcall(function()
     }
 
     function sleep(time)
-        local stoptime = apis.os.clock() + (time)
-        while stoptime > apis.os.clock() do end
+        coroutine.yield("EFI", "sleep", time)
     end
 
     apis.term.setPaletteColor(0x1,    0xFFFFFF) -- #000000
@@ -192,62 +191,70 @@ local ok, err = xpcall(function()
     }
 
     local fg,bg=0x6D6D55,0x000000
-    local l1f,l1d,l2,ops={},{},{},0
 
-    local function findClosest(tbl, target)
-        local closest = nil
+    local palette = {}
+
+    for color, index in pairs(colors) do
+        palette[#palette + 1] = {
+            index = index,
+            r = math.floor(color / 65536) % 256,
+            g = math.floor(color / 256) % 256,
+            b = color % 256
+        }
+    end
+
+    local function findClosest(target)
+        local tr = math.floor(target / 65536) % 256
+        local tg = math.floor(target / 256) % 256
+        local tb = target % 256
+
+        local closest = palette[1].index
         local smallestDiff = math.huge
 
-        for k, _ in pairs(tbl) do
-            if k==target then return k end
-            local diff = math.abs(k - target)
+        for i = 1, #palette do
+            local p = palette[i]
+
+            local dr = tr - p.r
+            local dg = tg - p.g
+            local db = tb - p.b
+
+            local diff = dr * dr + dg * dg + db * db
+
             if diff < smallestDiff then
                 smallestDiff = diff
-                closest = k
+                closest = p.index
+
+                if diff == 0 then
+                    break
+                end
             end
         end
 
         return closest
     end
 
+    local colorCache = {}
+    local cacheCount = 0
+    local CACHE_LIMIT = 2048
+
     local function aprox(c24)
-        ops = ops + 1
+        local cached = colorCache[c24]
 
-        if ops % 1024 == 0 then
-            l1d = {}
-            l1f = {}
+        if cached ~= nil then
+            return cached
         end
 
-        if ops % 8192 == 0 then
-            l2 = {}
+        local result = findClosest(c24)
+
+        if cacheCount >= CACHE_LIMIT then
+            colorCache = {}
+            cacheCount = 0
         end
 
-        if l2[c24] ~= nil then
-            return l2[c24]
-        end
+        colorCache[c24] = result
+        cacheCount = cacheCount + 1
 
-        if l1d[c24] ~= nil then
-            l1f[c24] = l1f[c24] + 1
-
-            if l1f[c24] >= 16 then
-                l2[c24] = l1d[c24]
-                l1d[c24] = nil
-                l1f[c24] = nil
-                return l2[c24]
-            end
-
-            return l1d[c24]
-        end
-
-        local closestKey = findClosest(colors, c24)
-        if not closestKey then return nil end
-
-        local value = colors[closestKey]
-
-        l1d[c24] = value
-        l1f[c24] = 1
-
-        return value
+        return result
     end
 
     --p
@@ -495,7 +502,8 @@ local ok, err = xpcall(function()
         end,
         firmware=apis,
         status="running",
-        beep=function() end
+        beep=function() end,
+        hipwr=false
     }
 
     apis.term.setBackgroundColor(0x8000)
@@ -535,8 +543,9 @@ local ok, err = xpcall(function()
     EFI.screenCtl:print("Loaded in " .. tostring(apis.os.clock()) .. " seconds.\n")
     --p
 
+    local gotev = 10
     while true do
-        local status, err = EFI.resumeWithTimeout(kernelCoro, 50)
+        local ret = {EFI.resumeWithTimeout(kernelCoro, 50)}
         apis.os.queueEvent("NoSleep")
         local exit = false
         while not exit do
@@ -547,16 +556,28 @@ local ok, err = xpcall(function()
                 if acekeys[event[2]] then
                     queueEvent("keyTyped", 1, acekeys[event[2]])
                 end
+                gotev=10
             elseif event[1] == "char" then
                 queueEvent(table.unpack(event))
                 queueEvent("keyTyped", 1, event[2])
+                gotev=10
             elseif event[1] == "key_up" then
                 queueEvent(table.unpack(event))
                 queueEvent("keyReleased", 1, event[2])
+                gotev=10
             elseif event[1] == "NoSleep" then
                 exit = true
+                gotev=gotev-.2
             else
                 queueEvent(table.unpack(event))
+                gotev=10
+            end
+        end
+        if gotev < 0 and not EFI.hipwr then
+            local timer = apis.os.startTimer(.5)
+            while true do
+                local ev = {coroutine.yield()}
+                if ev[1]=="timer" and ev[2]==timer then break else apis.os.queueEvent(table.unpack(ev)) end
             end
         end
         while #callAsyncQueue>0 do
@@ -568,22 +589,32 @@ local ok, err = xpcall(function()
                 callAsyncReturn[bundle[1]]={true, table.unpack(ret,2)}
             end
         end
-        if status == "error" or coroutine.status(kernelCoro) == "dead" then
+        if ret[1] == "error" or coroutine.status(kernelCoro) == "dead" then
             if EFI.status=="reboot" then
                 apis.os.reboot()
             elseif EFI.status=="shutdown" then
                 apis.os.shutdown()
             end
-            displaySuperBadError("Kernel error: " .. tostring(err))
+            displaySuperBadError("Kernel error: " .. tostring(ret[2]))
             coroutine.yield("key")
-        elseif status == "success" then
-            if EFI.status=="reboot" then
-                apis.os.reboot()
-            elseif EFI.status=="shutdown" then
-                apis.os.shutdown()
+        elseif ret[1] == "success" then
+            if ret[2] == "EFI" then
+                if ret[3] == "sleep" then
+                    local timer = apis.os.startTimer(ret[4] or 0)
+                    while true do
+                        local ev = {coroutine.yield()}
+                        if ev[1]=="timer" and ev[2]==timer then break else apis.os.queueEvent(table.unpack(ev)) end
+                    end
+                end
+            else
+                if EFI.status=="reboot" then
+                    apis.os.reboot()
+                elseif EFI.status=="shutdown" then
+                    apis.os.shutdown()
+                end
+                displaySuperBadError("Kernel error: Attempted to yield main thread\n"..debug.traceback(kernelCoro, "Attempted to yield main thread"))
+                coroutine.yield("key")
             end
-            displaySuperBadError("Kernel error: Attempted to yield main thread\n"..debug.traceback(kernelCoro, "Attempted to yield main thread"))
-            coroutine.yield("key")
         end
         initFs:refresh()
     end

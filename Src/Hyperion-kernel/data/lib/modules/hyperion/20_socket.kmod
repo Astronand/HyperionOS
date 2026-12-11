@@ -2,210 +2,332 @@
 local kernel = ...
 
 local socket = {}
+local protocols = {}
+local nextId = 0
 
-socket.handlers = {}
-
-kernel.socket = socket
-
-local P = kernel.vfs.P
+local vfs = kernel.vfs
 local sys = kernel.syscalls
 
-function socket.registerProtocal(proto, handler)
-    socket.handlers[proto] = handler
-end
+kernel.socket = socket
+socket.protocols = protocols
 
-local function getHandler(address)
-    for proto, handler in pairs(socket.handlers) do
-        if string.hasPrefix(address, proto) then
-            return handler
-        end
+local function getFD(fd)
+    local task = kernel.currentTask
+    if not task or not task.fd then
+        error("EBADF")
     end
+
+    local fdo = task.fd[fd]
+    if not fdo or type(fdo.socket) ~= "table" then
+        error("EBADF")
+    end
+
+    return fdo
 end
 
-function socket.socket()
-    local fd = kernel.vfs.newfd({
-        handle = {},
+local function getIdentity()
+    local task = kernel.currentTask or {}
 
+    return {
+        owner = task.euid or task.uid or kernel.uid or 0,
+        group = task.gid or kernel.gid or 0
+    }
+end
+
+function socket.registerProtocol(prefix, handler)
+    if type(prefix) ~= "string"
+        or type(handler) ~= "table"
+        or type(handler.connect) ~= "function"
+    then
+        error("EINVAL")
+    end
+
+    protocols[prefix] = handler
+    return true
+end
+
+function socket.unregisterProtocol(prefix)
+    if not protocols[prefix] then
+        error("ENOENT")
+    end
+
+    protocols[prefix] = nil
+    return true
+end
+
+function socket.newFD(info, handle)
+    if type(info) ~= "table" then
+        error("EINVAL")
+    end
+
+    if not vfs or not vfs.newfd then
+        error("ENOSYS")
+    end
+
+    nextId = nextId + 1
+
+    local identity = getIdentity()
+
+    local fdo = {
+        handle = handle or {},
+        mode = "rw",
+        path = "socket:" .. tostring(nextId),
         type = "socket",
-
         refcount = 1,
-
-        socket = {
-            connected = false,
-            protocol = nil,
-            address = nil
-        },
+        isvirt = true,
 
         meta = {
-            owner = kernel.currentTask.uid,
-            group = kernel.currentTask.uid,
-            etype = 2,
-
-            perms =
-                P.OWNER_R +
-                P.OWNER_W +
-                P.GROUP_R +
-                P.GROUP_W
+            etype = 0x02,
+            owner = identity.owner,
+            group = identity.group,
+            perms = vfs.PERM and vfs.PERM.RWXRWXRWX or 1023,
+            cmeta = ""
         },
 
-        isvirt = true
-    })
+        socket = info
+    }
 
-    local fdo = kernel.currentTask.fd[fd]
+    local fd
+    local ok, result = pcall(vfs.newfd, fdo)
 
-    fdo.handle.read = function()
-        return nil, "ENOTCONN"
+    if not ok then
+        error(tostring(result))
     end
 
-    fdo.handle.write = function()
-        return nil, "ENOTCONN"
-    end
-
-    fdo.handle.close = function()
-        fdo.socket.connected = false
-        return true
-    end
-
+    fd = result
     return fd
 end
 
+function socket.create(domain, socktype, protocol)
+    domain = domain or "inet"
+    socktype = socktype or "stream"
+    protocol = protocol or 0
+
+    if type(domain) ~= "string"
+        or type(socktype) ~= "string"
+    then
+        error("EINVAL")
+    end
+
+    domain = domain:lower()
+    socktype = socktype:lower()
+
+    if domain == "AF_UNIX" then domain = "unix" end
+    if domain == "AF_LOCAL" then domain = "unix" end
+    if domain == "AF_INET" then domain = "inet" end
+
+    if socktype == "SOCK_STREAM" then socktype = "stream" end
+    if socktype == "SOCK_DGRAM" then socktype = "dgram" end
+
+    if socktype ~= "stream" and socktype ~= "dgram" then
+        error("EPROTONOSUPPORT")
+    end
+
+    if domain ~= "unix" and domain ~= "inet" then
+        error("EAFNOSUPPORT")
+    end
+
+    if domain == "unix" and not kernel.unixSocket then
+        error("EAFNOSUPPORT")
+    end
+
+    local info = {
+        id = nextId + 1,
+        domain = domain,
+        type = socktype,
+        protocol = protocol,
+        state = "created",
+        localAddress = nil,
+        remoteAddress = nil,
+        active = false
+    }
+
+    return socket.newFD(info)
+end
+
+local function findProtocol(address)
+    local selected
+    local selectedLength = 0
+
+    for prefix, handler in pairs(protocols) do
+        if address:sub(1, #prefix) == prefix
+            and #prefix > selectedLength
+        then
+            selected = handler
+            selectedLength = #prefix
+        end
+    end
+
+    return selected
+end
+
 function socket.connect(fd, address)
-    local fdo = kernel.currentTask.fd[fd]
-
-    if not fdo then
-        return nil, "EBADF"
+    if type(address) ~= "string" or address == "" then
+        error("EINVAL")
     end
 
-    if fdo.type ~= "socket" then
-        return nil, "ENOTSOCK"
+    local fdo, err = getFD(fd)
+    if not fdo then error(err) end
+
+    local info = fdo.socket
+
+    if info.state ~= "created" and info.state ~= "bound" then
+        error("EISCONN")
     end
 
-    local handler =
-        getHandler(address)
+    if info.domain == "unix"
+        or address:sub(1, 1) == "/"
+        or address:sub(1, 7) == "unix://"
+    then
+        if not kernel.unixSocket then
+            error("EAFNOSUPPORT")
+        end
+
+        return kernel.unixSocket.connect(fd, address)
+    end
+
+    local handler = findProtocol(address)
 
     if not handler then
-        return nil, "EPROTONOSUPPORT"
+        error("EPROTONOSUPPORT")
     end
 
-    fdo.socket.protocol = handler
-    fdo.socket.address = address
-
-    local ok, err =
-        handler.connect(fd, address)
+    local ok, result, message = pcall(handler.connect, fd, address)
 
     if not ok then
-        return nil, err
+        error(tostring(result))
     end
 
-    fdo.socket.connected = true
+    if not result then
+        error(message or "ECONNREFUSED")
+    end
+
+    info.state = "connected"
+    info.active = true
+    info.remoteAddress = address
 
     return true
 end
 
+function socket.bind(fd, address)
+    if not kernel.unixSocket then
+        error("EAFNOSUPPORT")
+    end
+
+    return kernel.unixSocket.bind(fd, address)
+end
+
 function socket.listen(fd, backlog)
-    local fdo =
-        kernel.currentTask.fd[fd]
-
-    if not fdo then
-        return nil, "EBADF"
+    if not kernel.unixSocket then
+        error("EAFNOSUPPORT")
     end
 
-    if not fdo.handle.listen then
-        return nil, "EOPNOTSUPP"
+    return kernel.unixSocket.listen(fd, backlog)
+end
+
+function socket.accept(fd)
+    if not kernel.unixSocket then
+        error("EAFNOSUPPORT")
     end
 
-    return fdo.handle.listen(backlog)
+    return kernel.unixSocket.accept(fd)
+end
+
+function socket.socketpair(domain, socktype, protocol)
+    if not kernel.unixSocket then
+        error("EAFNOSUPPORT")
+    end
+
+    return kernel.unixSocket.socketpair(
+        domain or "unix",
+        socktype or "stream",
+        protocol or 0
+    )
 end
 
 function socket.send(fd, data)
-    local fdo =
-        kernel.currentTask.fd[fd]
-
-    if not fdo then
-        return nil, "EBADF"
+    if type(data) ~= "string" then
+        error("EINVAL")
     end
 
-    if fdo.type ~= "socket" then
-        return nil, "ENOTSOCK"
-    end
+    local fdo, err = getFD(fd)
+    if not fdo then error(err) end
 
-    if not fdo.socket.connected then
-        return nil, "ENOTCONN"
-    end
-
-    if not fdo.handle.write then
-        return nil, "EOPNOTSUPP"
+    if not fdo.handle or type(fdo.handle.write) ~= "function" then
+        error("EOPNOTSUPP")
     end
 
     return fdo.handle.write(data)
 end
 
-function socket.recv(fd, amount)
-    local fdo =
-        kernel.currentTask.fd[fd]
+function socket.recv(fd, count)
+    local fdo, err = getFD(fd)
+    if not fdo then error(err) end
 
-    if not fdo then
-        return nil, "EBADF"
+    if not fdo.handle or type(fdo.handle.read) ~= "function" then
+        error("EOPNOTSUPP")
     end
 
-    if fdo.type ~= "socket" then
-        return nil, "ENOTSOCK"
-    end
-
-    if not fdo.socket.connected then
-        return nil, "ENOTCONN"
-    end
-
-    if not fdo.handle.read then
-        return nil, "EOPNOTSUPP"
-    end
-
-    local ret = fdo.handle.read(amount)
-    if ret==nil or ret=="" then
-        kernel.currentTask.io=function()
-            ret = fdo.handle.read(amount)
-            if ret~=nil and ret~="" then
-                return ret
-            end
-        end
-        kernel.currentTask.status="D"
-        return
-    else
-        return ret
-    end
+    return fdo.handle.read(count or 4096)
 end
 
-function socket.sockshutdown(fd)
-    local fdo =
-        kernel.currentTask.fd[fd]
+function socket.shutdown(fd, how)
+    local fdo, err = getFD(fd)
+    if not fdo then error(err) end
 
-    if not fdo then
-        return nil, "EBADF"
+    if kernel.unixSocket then
+        return kernel.unixSocket.shutdown(fd, how)
     end
 
-    if fdo.type ~= "socket" then
-        return nil, "ENOTSOCK"
-    end
-
-    if fdo.handle.close then
-        return fdo.handle.close()
-    end
-
-    fdo.socket.connected = false
-
-    return true
+    error("EOPNOTSUPP")
 end
 
-function socket.socketendpoints()
-    return table.keys(socket.handlers)
+function socket.getsockname(fd)
+    local fdo, err = getFD(fd)
+    if not fdo then error(err) end
+
+    return fdo.socket.localAddress
 end
 
-sys.socket = socket.socket
+function socket.getpeername(fd)
+    local fdo, err = getFD(fd)
+    if not fdo then error(err) end
+
+    if not fdo.socket.remoteAddress then
+        error("ENOTCONN")
+    end
+
+    return fdo.socket.remoteAddress
+end
+
+function socket.endpoints(fd)
+    local fdo, err = getFD(fd)
+    if not fdo then error(err) end
+
+    return {
+        localAddress = fdo.socket.localAddress,
+        remoteAddress = fdo.socket.remoteAddress,
+        state = fdo.socket.state,
+        domain = fdo.socket.domain,
+        type = fdo.socket.type
+    }
+end
+
+-- Userspace syscall interface.
+
+sys.socket = socket.create
 sys.connect = socket.connect
+sys.bind = socket.bind
 sys.listen = socket.listen
+sys.accept = socket.accept
+sys.socketpair = socket.socketpair
+
 sys.send = socket.send
 sys.recv = socket.recv
-sys.sockshutdown = socket.sockshutdown
-sys.socketendpoints = socket.socketendpoints
+sys.sockshutdown = socket.shutdown
 
-kernel.log("Loaded socket module")
+sys.getsockname = socket.getsockname
+sys.getpeername = socket.getpeername
+sys.socketendpoints = socket.endpoints
+
+kernel.log("Socket subsystem loaded")

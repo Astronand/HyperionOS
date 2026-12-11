@@ -1,14 +1,12 @@
---#region loopdev
-
 ---@meta
 
---#region kernel
----@class HyperionOS.kernel
----@field vfs HyperionOS.types.LoopDeviceInfo
 
----@class LoopDeviceInfo
+---@class HyperionOS.types.LoopDeviceInfo
 ---@field path string Original directory or image path
 ---@field mode "bind"|"image" Loop device mode
+
+---@class HyperionOS.userspace.syscall
+local syscall
 
 ---Attaches a loop device backed by a directory or filesystem image.
 ---Requires root privileges.
@@ -24,7 +22,7 @@ function syscall.losetup(path, forceImage) end
 function syscall.lodetach(id) end
 
 ---Lists currently attached loop devices.
----@return table<string, LoopDeviceInfo> devices
+---@return table<string, HyperionOS.types.LoopDeviceInfo> devices
 function syscall.lolist() end
 
 ---Creates a BHFS binary filesystem image from a VFS directory.
@@ -38,5 +36,3 @@ function syscall.loimgcreate(srcdir) end
 ---@param image string BHFS binary image data
 ---@param dest string Destination file path
 function syscall.loimgwrite(image, dest) end
-
---#endregion loopdev

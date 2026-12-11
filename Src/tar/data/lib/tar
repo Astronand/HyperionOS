@@ -1,6 +1,49 @@
 --:Minify:--
-local LibDeflate = require("LibDeflate")
+local fs = require("fs")
 local tar = {}
+
+local compressionPath = "/lib/compression/"
+
+local function loadFormat(name)
+    if name == "raw" then
+        return {
+            compress = function(data)
+                return data
+            end,
+            decompress = function(data)
+                return data
+            end
+        }
+    end
+
+    local ok, module = pcall(require, "compression." .. name)
+
+    if not ok then
+        return nil, module
+    end
+
+    if type(module) ~= "table" then
+        return nil, "invalid compression module: " .. name
+    end
+
+    return module
+end
+
+function tar.formats()
+    local out = { "raw" }
+    local files = fs.list(compressionPath) or {}
+
+    for _, file in ipairs(files) do
+        local name = file:match("^(.+)%.lua$") or file
+
+        if name ~= "" and name ~= "raw" then
+            out[#out + 1] = name
+        end
+    end
+
+    table.sort(out)
+    return out
+end
 
 local function pad512(n)
     return math.ceil(n / 512) * 512
@@ -37,6 +80,7 @@ local function header(name, size, typeflag, link)
     put(263, 2, "00")
 
     local sum = 0
+
     for i = 1, 512 do
         sum = sum + h:byte(i)
     end
@@ -64,31 +108,43 @@ local function add(out, node, prefix)
         table.insert(out, data)
 
         local padding = pad512(#data) - #data
+
         if padding > 0 then
             table.insert(out, string.rep("\0", padding))
         end
 
     elseif node.type == "symlink" then
-        table.insert(out,
-            header(path, 0, "2", node.content)
-        )
+        table.insert(out, header(path, 0, "2", node.content))
     end
 end
 
-function tar.pack(tree, gzip)
+function tar.pack(tree, format)
+    format = format or "raw"
+
+    if format == true then
+        format = "gzip"
+    elseif format == false then
+        format = "raw"
+    end
+
+    local compressor, err = loadFormat(format)
+
+    if not compressor then
+        return nil, err
+    end
+
     local out = {}
 
     add(out, tree)
-
     table.insert(out, string.rep("\0", 1024))
 
     local data = table.concat(out)
 
-    if gzip then
-        return LibDeflate:CompressGzip(data)
+    if not compressor.compress then
+        return nil, "compression module has no compress function"
     end
 
-    return data
+    return compressor.compress(data)
 end
 
 local function read_octal(s)
@@ -96,10 +152,63 @@ local function read_octal(s)
     return tonumber(s, 8) or 0
 end
 
-function tar.unpack(data)
-    if data:sub(1,2) == "\31\139" then
-        data = assert(LibDeflate:DecompressGzip(data))
+local function detect_format(data)
+    for _, name in ipairs(tar.formats()) do
+        if name ~= "raw" then
+            local module = loadFormat(name)
+
+            if module then
+                if type(module.magic) == "string" then
+                    if data:sub(1, #module.magic) == module.magic then
+                        return name
+                    end
+
+                elseif type(module.magic) == "table" then
+                    for _, magic in ipairs(module.magic) do
+                        if data:sub(1, #magic) == magic then
+                            return name
+                        end
+                    end
+                end
+
+                if module.detect then
+                    local ok, result = pcall(module.detect, data)
+
+                    if ok and result then
+                        return name
+                    end
+                end
+            end
+        end
     end
+
+    return "raw"
+end
+
+function tar.unpack(data, format)
+    if type(data) ~= "string" then
+        return nil, "tar data must be a string"
+    end
+
+    format = format or detect_format(data)
+
+    local decompressor, err = loadFormat(format)
+
+    if not decompressor then
+        return nil, err
+    end
+
+    if not decompressor.decompress then
+        return nil, "compression module has no decompress function"
+    end
+
+    local result, decompressErr = decompressor.decompress(data)
+
+    if not result then
+        return nil, decompressErr or "decompression failed"
+    end
+
+    data = result
 
     local root = {
         type = "dir",
@@ -108,6 +217,10 @@ function tar.unpack(data)
     }
 
     local function add_path(parts, node)
+        if #parts == 0 then
+            return
+        end
+
         local current = root
 
         for i = 1, #parts - 1 do
@@ -127,6 +240,7 @@ function tar.unpack(data)
                     name = name,
                     content = {}
                 }
+
                 table.insert(current.content, found)
             end
 
@@ -145,16 +259,11 @@ function tar.unpack(data)
             break
         end
 
-        local name = h:sub(1,100):gsub("\0.*", "")
-        local size = read_octal(h:sub(125,136))
-        local kind = h:sub(157,157)
+        local name = h:sub(1, 100):gsub("\0.*", "")
+        local size = read_octal(h:sub(125, 136))
+        local kind = h:sub(157, 157)
 
-        local skip = false
-
-        -- Ignore PAX headers and GNU long filename records
-        if kind == "x" or kind == "g" or kind == "L" then
-            skip = true
-        end
+        local skip = kind == "x" or kind == "g" or kind == "L"
 
         if not skip then
             local node
@@ -170,17 +279,17 @@ function tar.unpack(data)
                 node = {
                     type = "symlink",
                     name = name,
-                    content =
-                        h:sub(158,257):gsub("\0.*", "")
+                    content = h:sub(158, 257):gsub("\0.*", "")
                 }
 
             else
                 node = {
                     type = "file",
                     name = name,
-                    content =
-                        data:sub(pos + 512,
-                            pos + 511 + size)
+                    content = data:sub(
+                        pos + 512,
+                        pos + 511 + size
+                    )
                 }
             end
 

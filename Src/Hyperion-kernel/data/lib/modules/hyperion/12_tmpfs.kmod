@@ -61,18 +61,23 @@ if not kernel.config.tmpToDisk then
         local current = ""
 
         for i = 1, #steps do
-            current = current == "" and steps[i]
-                or current .. "/" .. steps[i]
+            local name = steps[i]
 
-            if not step[steps[i]] then
-                step[steps[i]] = {}
+            current = current == ""
+                and name
+                or current .. "/" .. name
+
+            if not step[name] then
+                step[name] = {}
                 touch(current)
-            elseif type(step[steps[i]]) ~= "table" then
+            elseif type(step[name]) ~= "table" then
                 error("ENOTDIR")
             end
 
-            step = step[steps[i]]
+            step = step[name]
         end
+
+        return true
     end
 
     proxy.remove = function(_, path)
@@ -293,21 +298,22 @@ if not kernel.config.tmpToDisk then
 
         for i = 1, #steps do
             if type(step) ~= "table" then
-                return false
+                return nil
             end
 
             step = step[steps[i]]
             if step == nil then
-                return false
+                return nil
             end
         end
 
         if type(step) == "table" then
             return "directory"
-        end
-        if type(step) == "string" then
+        elseif type(step) == "string" then
             return "file"
         end
+
+        return nil
     end
 
     function proxy:list(path)

@@ -323,6 +323,10 @@ local function namei(path, noFollow, symDepth)
                     i = insertAt
                 end
             else
+                local candidate = curPath == "/" and ("/" .. lname) or (curPath .. "/" .. lname)
+                if kernel.unixSockets and kernel.unixSockets[candidate] and not isFinal then
+                    error("ENOTDIR: socket is not a directory: " .. candidate)
+                end
                 table.insert(stack, lname)
 
                 if not isFinal then
@@ -390,6 +394,28 @@ local function normalizePath(path)
         end
     end
     return result
+end
+
+local function getSocketNode(path, noFollow)
+    if type(kernel.unixSockets) ~= "table" then return nil end
+    local ok, real = pcall(namei, path, noFollow)
+    if not ok then return nil end
+    return kernel.unixSockets[real], real
+end
+
+local function pathParent(path)
+    local parent = path:match("^(.*)/[^/]+$") or "/"
+    if parent == "" then parent = "/" end
+    return parent
+end
+
+local function pathBase(path)
+    return path:match("([^/]+)$")
+end
+
+local function currentEuid()
+    local task = kernel.currentTask
+    return (task and (task.euid or task.uid)) or kernel.uid or 0
 end
 
 local function resolvePath(path, noFollow)
@@ -670,45 +696,49 @@ end
 function vfs.open(path, mode)
     checkSystemLimit()
     local task = kernel.currentTask
-    local fd   = allocFD(task)
-    local disk, diskPath = resolvePath(path)
-    if not disk then error("NODISK") end
-    if (mode=="w" or mode=="a") and disk:isReadOnly() then error("ERDONLY") end
+    local fd = allocFD(task)
+    if type(mode) ~= "string" or (mode ~= "r" and mode ~= "w" and mode ~= "a") then
+        error("EINVAL")
+    end
 
-    if kernel.unixSockets[namei(path)] then
-        local meta = kernel.unixSockets[namei(path)].meta
-        if kernel.uid~=0 or kernel.uid~=meta.owner then
-            local groups = (task and task.groups) or kernel.groups or {}
-            local access=false
-            for _, gid in ipairs(groups) do
-                if gid == meta.group then access=true end
-            end
-            if not access then error("EACCES") end
+    local socketNode, socketPath = getSocketNode(path)
+    if socketNode then
+        local meta = socketNode.meta or getFileMeta(socketPath)
+        checkperms(meta, mode == "r" and "r" or "w")
+        if not kernel.unixSocket or type(kernel.unixSocket.open) ~= "function" then
+            error("ENXIO")
         end
-        task[fd]=kernel.unixSockets[namei(path)]
+        local handle = kernel.unixSocket.open(socketPath, mode)
+        if not handle then error("ECONNREFUSED") end
+        local fobj = newFileObj(handle, mode, socketPath, meta, "socket")
+        fobj.socket = true
+        fobj.isvirt = true
+        task.fd[fd] = fobj
         return fd
     end
 
+    local disk, diskPath = resolvePath(path)
+    if not disk then error("NODISK") end
+    if (mode == "w" or mode == "a") and disk:isReadOnly() then error("ERDONLY") end
+
     local meta = getFileMeta(path)
     local isNew = (mode == "w" or mode == "a") and not disk:fileExists(diskPath)
-
     checkperms(meta, mode == "r" and "r" or "w")
 
     local handle
     if disk:type(diskPath) ~= "directory" then
         handle = disk:open(diskPath, mode)
         if type(handle, true) ~= "table" then
-            error("ENFILE".." KERR="..type(handle,true))
+            error("ENFILE" .. " KERR=" .. type(handle, true))
         end
     end
 
     if isNew then
         local euid = (task and (task.euid or task.uid)) or kernel.uid
         local egid = (task and task.gid) or 0
-        local norm   = normalizePath(path)
-        local parent = norm:match("^(.*)/[^/]+$") or "/"
-        if parent == "" then parent = "/" end
-        local name   = norm:match("[^/]+$")
+        local norm = normalizePath(path)
+        local parent = pathParent(norm)
+        local name = pathBase(norm)
         if name then
             local entry = { etype=0x00, owner=euid, group=egid,
                             perms=vfs.PERM.RW_R_R, cmeta="" }
@@ -721,7 +751,7 @@ function vfs.open(path, mode)
     if mode == "r" and bit_is_set(meta.perms, 6) then
         fobj.suid_owner = meta.owner
     end
-    if disk.isvirt then fobj.isvirt=true end
+    if disk.isvirt then fobj.isvirt = true end
     task.fd[fd] = fobj
     if not disk.isvirt then total = total + 1 end
     return fd
@@ -791,30 +821,37 @@ function vfs.sendfile(outfd, infd, count)
 end
 
 function vfs.stat(path)
-    local attrs
+    local node, real = getSocketNode(path)
+    if node then
+        local meta = node.meta or getFileMeta(real)
+        return { size=0, modified=0, created=0, owner=meta.owner,
+                 group=meta.group, perms=meta.perms, etype=0x02,
+                 xattr=meta.cmeta }
+    end
+
     local disk, diskPath = resolvePath(path)
-    local meta  = getFileMeta(path)
+    local meta = getFileMeta(path)
+    local attrs
     if meta.etype == 0x02 then
         attrs = { size=0, modified=0, created=0 }
     else
-        local ok
-        ok, attrs = pcall(disk.attributes, disk, diskPath)
-        if not ok then attrs = { size=0, modified=0, created=0 } end
+        local ok, a = pcall(disk.attributes, disk, diskPath)
+        attrs = ok and a or { size=0, modified=0, created=0 }
     end
-
-    return {
-        size     = attrs.size,
-        modified = attrs.modified,
-        created  = attrs.created,
-        owner    = meta.owner,
-        group    = meta.group,
-        perms    = meta.perms,
-        etype    = meta.etype,
-        xattr    = meta.cmeta,
-    }
+    return { size=attrs.size or 0, modified=attrs.modified or 0,
+             created=attrs.created or 0, owner=meta.owner, group=meta.group,
+             perms=meta.perms, etype=meta.etype, xattr=meta.cmeta }
 end
 
 function vfs.lstat(path)
+    local node, real = getSocketNode(path, true)
+    if node then
+        local meta = node.meta or getFileMeta(real, true)
+        return { size=0, modified=0, created=0, owner=meta.owner,
+                 group=meta.group, perms=meta.perms, etype=0x02,
+                 xattr=meta.cmeta }
+    end
+
     local meta = getFileMeta(path, true)
     local attrs
     if meta.etype == 0x01 or meta.etype == 0x02 then
@@ -824,86 +861,73 @@ function vfs.lstat(path)
         local ok, a = pcall(disk.attributes, disk, diskPath)
         attrs = ok and a or { size=0, modified=0, created=0 }
     end
-
-    return {
-        size     = attrs.size,
-        modified = attrs.modified,
-        created  = attrs.created,
-        owner    = meta.owner,
-        group    = meta.group,
-        perms    = meta.perms,
-        etype    = meta.etype,
-        xattr    = (meta.etype == 0x01) and "" or meta.cmeta,
-        symlink_target = (meta.etype == 0x01) and meta.cmeta or nil,
-    }
+    return { size=attrs.size or 0, modified=attrs.modified or 0,
+             created=attrs.created or 0, owner=meta.owner, group=meta.group,
+             perms=meta.perms, etype=meta.etype,
+             xattr=(meta.etype == 0x01) and "" or meta.cmeta,
+             symlink_target=(meta.etype == 0x01) and meta.cmeta or nil }
 end
 
 function vfs.fstat(fd)
     local file = kernel.currentTask.fd[fd]
     if not file then error("EBADF") end
     local attrs
-    if file.meta.etype == 0x02 then
+    if file.socket or file.meta.etype == 0x02 then
         attrs = { size=0, modified=0, created=0 }
     else
         local disk, diskPath = resolvePath(file.path, true)
         local ok, a = pcall(disk.attributes, disk, diskPath)
         attrs = ok and a or { size=0, modified=0, created=0 }
     end
-
-    return {
-        size    = attrs.size,
-        modified = attrs.modified,
-        created = attrs.created,
-        owner   = file.meta.owner,
-        group   = file.meta.group,
-        perms   = file.meta.perms,
-        etype   = file.meta.etype,
-        xattr   = file.meta.cmeta,
-    }
+    return { size=attrs.size or 0, modified=attrs.modified or 0,
+             created=attrs.created or 0, owner=file.meta.owner,
+             group=file.meta.group, perms=file.meta.perms,
+             etype=file.meta.etype, xattr=file.meta.cmeta }
 end
 
 function vfs.listdir(path)
-    local disk, diskPath = resolvePath(path)
-    local meta = getFileMeta(path)
+    local real = namei(path)
+    local disk, diskPath = resolveMount(real)
+    local meta = getFileMeta(real)
     checkperms(meta, "r")
     if disk:type(diskPath) ~= "directory" then error("ENOTDIR") end
 
-    local list = disk:list(diskPath)
-    local seen = {}
-    local out  = {}
-    for _, v in ipairs(list) do
-        if v ~= ".meta" then
-            seen[v] = true
-            table.insert(out, v)
+    local out, seen = {}, {}
+    local list = disk:list(diskPath) or {}
+    for _, name in ipairs(list) do
+        if name ~= ".meta" and not seen[name] then
+            seen[name] = true
+            out[#out + 1] = name
         end
     end
 
-    for k,v in pairs(kernel.unixSockets) do
-        local p=normalizePath(path)
-        if k:match("^(.*)/[^/]+$")==p then
-            seen[v.name]=true
-            table.insert(out, v.name)
-        end
-    end
-
-    local mp
-    if diskPath == "/" then
-        mp = ".meta"
-    else
-        mp = diskPath:gsub("^/+", "") .. "/.meta"
-    end
-    local lok, lf = pcall(function() return disk:open(mp, "r") end)
-    if lok and lf then
-        local raw = lf.read(65535)
-        if lf.close then lf.close() end
-        local parsed = parseMetafile(raw)
-        for name, entry in pairs(parsed) do
-            if entry.etype == 0x01 and not seen[name] then
-                table.insert(out, name)
+    local prefix = real == "/" and "/" or (real .. "/")
+    for socketPath, node in pairs(kernel.unixSockets or {}) do
+        if type(socketPath) == "string" and socketPath:sub(1, #prefix) == prefix then
+            local rest = socketPath:sub(#prefix + 1)
+            if rest ~= "" and not rest:find("/", 1, true) and not seen[rest]
+               and not (node and node.unlinked) then
+                seen[rest] = true
+                out[#out + 1] = rest
             end
         end
     end
 
+    local mp = diskPath == "/" and ".meta" or (diskPath:gsub("^/+", "") .. "/.meta")
+    local ok, f = pcall(function() return disk:open(mp, "r") end)
+    if ok and f then
+        local rok, raw = pcall(f.read, 65535)
+        if f.close then pcall(f.close) end
+        if rok then
+            local parsed = parseMetafile(raw)
+            for name, entry in pairs(parsed) do
+                if entry.etype == 0x01 and not seen[name] then
+                    seen[name] = true
+                    out[#out + 1] = name
+                end
+            end
+        end
+    end
     return out
 end
 
@@ -928,39 +952,33 @@ function vfs.mkdir(path)
 end
 
 function vfs.remove(path)
-    local norm   = namei(path, true)
-    local parent = norm:match("^(.*)/[^/]+$") or "/"
-    if parent == "" then parent = "/" end
-    local parentMeta = getFileMeta(parent)
-    checkperms(parentMeta, "w")
+    local norm = namei(path, true)
+    local parent = pathParent(norm)
+    checkperms(getFileMeta(parent), "w")
 
-    local meta = getFileMeta(path, true)
-
-    if kernel.unixSockets[namei(path)] then
-        if kernel.uid ~= 0 then
-            if kernel.unixSockets[namei(path)].meta.owner~=kernel.uid then
-                error("EACCES")
-            end
-        end
-        kernel.unixSockets[namei(path)] = nil
+    local node = kernel.unixSockets and kernel.unixSockets[norm]
+    if node then
+        local euid = currentEuid()
+        if euid ~= 0 and euid ~= (node.meta and node.meta.owner) then error("EACCES") end
+        -- Unlink the pathname; existing open descriptors/connections remain valid.
+        node.unlinked = true
+        kernel.unixSockets[norm] = nil
+        return true
     end
 
+    local meta = getFileMeta(path, true)
     if meta.etype == 0x01 then
-        local norm   = namei(path, true)
-        local parent = norm:match("^(.*)/[^/]+$") or "/"
-        if parent == "" then parent = "/" end
-        local name   = norm:match("[^/]+$")
+        local name = pathBase(norm)
         local disk, parentDiskPath = resolveMount(parent)
         if disk:isReadOnly() then error("ERDONLY") end
-        local mp
-        if parentDiskPath == "/" then mp = ".meta"
-        else mp = parentDiskPath:gsub("^/+", "") .. "/.meta" end
-        local rok, rf = pcall(function() return disk:open(mp, "r") end)
+        local mp = parentDiskPath == "/" and ".meta"
+            or (parentDiskPath:gsub("^/+", "") .. "/.meta")
         local parsed = {}
-        if rok and rf then
-            local raw = rf.read(65535)
-            if rf.close then rf.close() end
-            parsed = parseMetafile(raw)
+        local ok, f = pcall(function() return disk:open(mp, "r") end)
+        if ok and f then
+            local rok, raw = pcall(f.read, 65535)
+            if f.close then pcall(f.close) end
+            if rok then parsed = parseMetafile(raw) end
         end
         parsed[name] = nil
         local f2 = disk:open(mp, "w")
@@ -971,6 +989,7 @@ function vfs.remove(path)
         if disk:isReadOnly() then error("ERDONLY") end
         disk:remove(diskPath)
     end
+    return true
 end
 
 function vfs.symlink(target, linkPath)
@@ -1011,16 +1030,10 @@ function vfs.readlink(path)
 end
 
 function vfs.access(path, mode)
-    local meta
-    if kernel.unixSockets[normalizePath(path)] then
-        meta = kernel.unixSockets[normalizePath(path)].meta
-    else
-        meta = getFileMeta(path)
-    end
-
-    for i = 1, #mode do
-        checkperms(meta, mode:sub(i,i))
-    end
+    if type(mode) ~= "string" then error("EINVAL") end
+    local node = getSocketNode(path)
+    local meta = node and node.meta or getFileMeta(path)
+    for i = 1, #mode do checkperms(meta, mode:sub(i, i)) end
     return true
 end
 
@@ -1060,60 +1073,71 @@ local function updateMeta(path, fn, noFollow, nullify)
 end
 
 function vfs.chmod(path, perms)
-    if kernel.unixSockets[namei(path)] then error("EINVAL") end
-    local disk = resolveMount(path)
-    if disk:isReadOnly() then error("ERDONLY") end
-    local meta = getFileMeta(path)
-    local euid = (kernel.currentTask and (kernel.currentTask.euid or kernel.currentTask.uid)) or kernel.uid
+    local node, real = getSocketNode(path)
+    local meta = node and node.meta or getFileMeta(path)
+    local euid = currentEuid()
     if euid ~= 0 and euid ~= meta.owner then error("EACCES") end
+    if node then
+        if perms == nil then error("EINVAL") end
+        node.meta.perms = perms
+        return true
+    end
+    local disk = resolveMount(real or namei(path))
+    if disk:isReadOnly() then error("ERDONLY") end
     updateMeta(path, function(e) e.perms = perms end, nil, not perms)
+    return true
 end
 
 function vfs.fchmod(fd, perms)
     local file = kernel.currentTask.fd[fd]
     if not file then error("EBADF") end
-    if file.meta.etype==0x02 then error("EINVAL") end
-    vfs.chmod(file.path, perms)
+    if file.socket then return vfs.chmod(file.path, perms) end
+    return vfs.chmod(file.path, perms)
 end
 
 function vfs.chown(path, uid, gid)
-    if kernel.unixSockets[namei(path)] then error("EINVAL") end
-    local disk = resolveMount(path)
-    if disk:isReadOnly() then error("ERDONLY") end
-    local meta = getFileMeta(path)
-    local euid = (kernel.currentTask and (kernel.currentTask.euid or kernel.currentTask.uid)) or kernel.uid
+    local node, real = getSocketNode(path)
+    local meta = node and node.meta or getFileMeta(path)
+    local euid = currentEuid()
     if euid ~= 0 and euid ~= meta.owner then error("EPERM") end
-    updateMeta(path, function(e) e.owner = uid; e.group = gid end)
+    if node then
+        if uid ~= nil then node.meta.owner = uid end
+        if gid ~= nil then node.meta.group = gid end
+        return true
+    end
+    local disk = resolveMount(real or namei(path))
+    if disk:isReadOnly() then error("ERDONLY") end
+    updateMeta(path, function(e)
+        if uid ~= nil then e.owner = uid end
+        if gid ~= nil then e.group = gid end
+    end)
+    return true
 end
 
 function vfs.fchown(fd, uid, gid)
     local file = kernel.currentTask.fd[fd]
     if not file then error("EBADF") end
-    if file.meta.etype==0x02 then error("EINVAL") end
-    vfs.chown(file.path, uid, gid)
+    return vfs.chown(file.path, uid, gid)
 end
 
 function vfs.exists(path)
-    if kernel.unixSockets[namei(path)] then return true end
-    local meta = getFileMeta(path, true)
-    if meta.etype == 0x01 or meta.etype == 0x02 then return true end
-    local ok, disk, diskPath = pcall(resolvePath, path)
-    if not ok then return false end
-    if disk:type(diskPath) then
-        return true
-    else
-        return false
-    end
+    local node = getSocketNode(path, true)
+    if node then return true end
+    local ok, meta = pcall(getFileMeta, path, true)
+    if ok and meta and (meta.etype == 0x01 or meta.etype == 0x02) then return true end
+    local rok, disk, diskPath = pcall(resolvePath, path)
+    if not rok then return false end
+    local tok, dtype = pcall(disk.type, disk, diskPath)
+    return tok and dtype ~= nil or false
 end
 
 function vfs.type(path)
-    local meta = getFileMeta(path, true)
-    if meta.etype == 0x01 then return "symlink" end
-    if kernel.unixSockets[namei(path)] then
-        return "socket"
-    end
-    local ok, disk, diskPath = pcall(resolvePath, path)
-    if not ok then return nil end
+    local node = getSocketNode(path, true)
+    if node then return "socket" end
+    local ok, meta = pcall(getFileMeta, path, true)
+    if ok and meta and meta.etype == 0x01 then return "symlink" end
+    local rok, disk, diskPath = pcall(resolvePath, path)
+    if not rok then return nil end
     return disk:type(diskPath)
 end
 
@@ -1140,7 +1164,7 @@ function vfs.dup(oldfd)
     local newfd = allocFD(task)
     file.refcount = file.refcount + 1
     task.fd[newfd] = file
-    total = total + 1
+    if not file.isvirt then total = total + 1 end
     return newfd
 end
 
@@ -1154,14 +1178,15 @@ function vfs.dup2(oldfd, newfd)
     checkSystemLimit()
     file.refcount = file.refcount + 1
     task.fd[newfd] = file
-    total = total + 1
+    if not file.isvirt then total = total + 1 end
     return newfd
 end
 
 function vfs.devctl(fd, method, ...)
-    if not kernel.currentTask.fd[fd] then error("EBADF") end
-    if not kernel.currentTask.fd[fd].handle[method] then error("EINVAL") end
-    return kernel.currentTask.fd[fd].handle[method](...)
+    local file = kernel.currentTask.fd[fd]
+    if not file then error("EBADF") end
+    if type(file.handle) ~= "table" or type(file.handle[method]) ~= "function" then error("EINVAL") end
+    return file.handle[method](...)
 end
 
 function vfs.devlst(fd)

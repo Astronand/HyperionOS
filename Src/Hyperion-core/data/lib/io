@@ -1,6 +1,490 @@
+--:Minify:--
 local io = {}
-local fs = require("fs")
+local syscall = syscall
+
+local File = {}
+File.__index = File
+
+local tmpCounter = 0
+
+local function valid(file)
+    return type(file) == "table"
+        and getmetatable(file) == File
+        and not file.closed
+end
+
+local function makeFile(fd, path, mode, temporary, standard)
+    return setmetatable({
+        fd = fd,
+        path = path,
+        mode = mode,
+        temporary = temporary or false,
+        standard = standard or false,
+        closed = false
+    }, File)
+end
+
+local function readRaw(file, count)
+    return syscall.read(file.fd, count)
+end
+
+local function writeRaw(file, data)
+    return syscall.write(file.fd, data)
+end
+
+local function readChar(file)
+    local data = readRaw(file, 1)
+
+    if not data or data == "" then
+        return nil
+    end
+
+    return data:sub(1, 1)
+end
+
+local function readLine(file, keepNewline)
+    local result = {}
+
+    while true do
+        local char = readChar(file)
+
+        if not char then
+            if #result == 0 then
+                return nil
+            end
+            break
+        end
+
+        if char == "\n" then
+            if keepNewline then
+                result[#result + 1] = char
+            end
+            break
+        end
+
+        result[#result + 1] = char
+    end
+
+    return table.concat(result)
+end
+
+local function readAll(file)
+    local result = {}
+
+    while true do
+        local data = readRaw(file, 4096)
+
+        if not data or data == "" then
+            break
+        end
+
+        result[#result + 1] = data
+    end
+
+    return table.concat(result)
+end
+
+local function readNumber(file)
+    local result = {}
+    local started = false
+
+    while true do
+        local char = readChar(file)
+
+        if not char then
+            break
+        end
+
+        if char:match("%s") then
+            if started then
+                break
+            end
+        elseif char:match("[%d%+%-%.eE]") then
+            started = true
+            result[#result + 1] = char
+        else
+            syscall.lseek(file.fd, -1, "cur")
+            break
+        end
+    end
+
+    return tonumber(table.concat(result))
+end
+
+local function readFormat(file, format)
+    if type(format) == "number" then
+        if format < 0 then
+            error("invalid read count", 3)
+        end
+
+        if format == 0 then
+            return ""
+        end
+
+        local result = {}
+        local remaining = format
+
+        while remaining > 0 do
+            local data = readRaw(file, remaining)
+
+            if not data or data == "" then
+                break
+            end
+
+            result[#result + 1] = data
+            remaining = remaining - #data
+        end
+
+        local value = table.concat(result)
+        return #value > 0 and value or nil
+    end
+
+    if format == "*a" or format == "a" then
+        return readAll(file)
+    elseif format == "*l" or format == "l" then
+        return readLine(file, false)
+    elseif format == "*L" or format == "L" then
+        return readLine(file, true)
+    elseif format == "*n" or format == "n" then
+        return readNumber(file)
+    end
+
+    error("invalid read format", 3)
+end
+
+function File:read(...)
+    if not valid(self) then
+        return nil, "attempt to use a closed file"
+    end
+
+    local count = select("#", ...)
+
+    if count == 0 then
+        return readFormat(self, "*l")
+    end
+
+    local results = {}
+
+    for i = 1, count do
+        local value = readFormat(self, select(i, ...))
+
+        if value == nil then
+            if i == 1 then
+                return nil
+            end
+            break
+        end
+
+        results[#results + 1] = value
+    end
+
+    return table.unpack(results)
+end
+
+function File:write(...)
+    if not valid(self) then
+        return nil, "attempt to use a closed file"
+    end
+
+    for i = 1, select("#", ...) do
+        local value = select(i, ...)
+
+        if type(value) ~= "string" and type(value) ~= "number" then
+            return nil, "string or number expected"
+        end
+
+        local ok, err = writeRaw(self, tostring(value))
+
+        if ok == nil or ok == false then
+            return nil, err or "write failed"
+        end
+    end
+
+    return self
+end
+
+function File:close()
+    if not valid(self) then
+        return nil, "attempt to use a closed file"
+    end
+
+    self.closed = true
+
+    if self.standard then
+        return true
+    end
+
+    local result, err = syscall.close(self.fd)
+
+    if self.temporary then
+        syscall.remove(self.path)
+    end
+
+    return result, err
+end
+
+function File:flush()
+    if not valid(self) then
+        return nil, "attempt to use a closed file"
+    end
+
+    return syscall.fsync(self.fd)
+end
+
+function File:seek(whence, offset)
+    if not valid(self) then
+        return nil, "attempt to use a closed file"
+    end
+
+    whence = whence or "cur"
+    offset = offset or 0
+
+    if whence ~= "set" and whence ~= "cur" and whence ~= "end" then
+        return nil, "invalid seek mode"
+    end
+
+    return syscall.lseek(self.fd, offset, whence)
+end
+
+function File:setvbuf(mode, size)
+    if not valid(self) then
+        return nil, "attempt to use a closed file"
+    end
+
+    return true
+end
+
+function File:lines(...)
+    local formats = {...}
+
+    if #formats == 0 then
+        formats[1] = "*l"
+    end
+
+    return function()
+        if not valid(self) then
+            return nil
+        end
+
+        local results = {}
+
+        for i = 1, #formats do
+            local value = readFormat(self, formats[i])
+
+            if value == nil then
+                return nil
+            end
+
+            results[i] = value
+        end
+
+        return table.unpack(results)
+    end
+end
 
 function io.open(path, mode)
-    return fs.open(path, mode)
+    mode = mode or "r"
+
+    if type(path) ~= "string" then
+        return nil, "filename expected"
+    end
+
+    if not mode:match("^[rwa]%+?b?$") then
+        return nil, "invalid mode"
+    end
+
+    local fd, err = syscall.open(path, mode)
+
+    if fd == nil or fd == false then
+        return nil, err or "unable to open file"
+    end
+
+    return makeFile(fd, path, mode)
 end
+
+function io.type(file)
+    if type(file) ~= "table" or getmetatable(file) ~= File then
+        return nil
+    end
+
+    return file.closed and "closed file" or "file"
+end
+
+function io.close(file)
+    file = file or io.output()
+
+    if not file then
+        return nil, "no output file"
+    end
+
+    return file:close()
+end
+
+function io.flush()
+    local file = io.output()
+
+    if not file then
+        return nil, "no output file"
+    end
+
+    return file:flush()
+end
+
+function io.input(file)
+    if file == nil then
+        return io.stdin_current
+    end
+
+    if type(file) == "string" then
+        local opened, err = io.open(file, "r")
+
+        if not opened then
+            return nil, err
+        end
+
+        io.stdin_current = opened
+    elseif io.type(file) == "file" then
+        io.stdin_current = file
+    else
+        return nil, "file or filename expected"
+    end
+
+    return io.stdin_current
+end
+
+function io.output(file)
+    if file == nil then
+        return io.stdout_current
+    end
+
+    if type(file) == "string" then
+        local opened, err = io.open(file, "w")
+
+        if not opened then
+            return nil, err
+        end
+
+        io.stdout_current = opened
+    elseif io.type(file) == "file" then
+        io.stdout_current = file
+    else
+        return nil, "file or filename expected"
+    end
+
+    return io.stdout_current
+end
+
+function io.read(...)
+    local file = io.input()
+
+    if not file then
+        return nil, "no input file"
+    end
+
+    return file:read(...)
+end
+
+function io.write(...)
+    local file = io.output()
+
+    if not file then
+        return nil, "no output file"
+    end
+
+    return file:write(...)
+end
+
+function io.lines(filename, ...)
+    local file
+    local owned = false
+
+    if filename then
+        local err
+        file, err = io.open(filename, "r")
+
+        if not file then
+            return nil, err
+        end
+
+        owned = true
+    else
+        file = io.input()
+    end
+
+    if not file then
+        return nil, "no input file"
+    end
+
+    local formats = {...}
+
+    if #formats == 0 then
+        formats[1] = "*l"
+    end
+
+    return function()
+        if not valid(file) then
+            return nil
+        end
+
+        local results = {}
+
+        for i = 1, #formats do
+            local value = readFormat(file, formats[i])
+
+            if value == nil then
+                if owned then
+                    file:close()
+                end
+
+                return nil
+            end
+
+            results[i] = value
+        end
+
+        return table.unpack(results)
+    end
+end
+
+local function createTempPath()
+    for _ = 1, 64 do
+        tmpCounter = tmpCounter + 1
+
+        local path = "/tmp/io-" .. tostring(tmpCounter)
+
+        if not syscall.exists(path) then
+            return path
+        end
+    end
+
+    return nil
+end
+
+function io.tmpfile()
+    local path = createTempPath()
+
+    if not path then
+        return nil, "unable to generate temporary filename"
+    end
+
+    local fd, err = syscall.open(path, "w")
+
+    if fd == nil or fd == false then
+        return nil, err or "unable to create temporary file"
+    end
+
+    return makeFile(fd, path, "w", true)
+end
+
+function io.popen()
+    return nil, "process pipes are not supported"
+end
+
+io.stdin = makeFile(0, "<stdin>", "r", false, true)
+io.stdout = makeFile(1, "<stdout>", "w", false, true)
+io.stderr = makeFile(2, "<stderr>", "w", false, true)
+
+io.stdin_current = io.stdin
+io.stdout_current = io.stdout
+
+return io

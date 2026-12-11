@@ -1,0 +1,40 @@
+local bmp=require("2d.image.bmp")
+local tools=require("2d.image.tools")
+local gfx=syscall.devctl(1,"gfx")
+
+local bg=tools.scale(bmp("/usr/local/share/2d/desktop2.bmp"),gfx.size())
+local icon=tools.scale(bmp("/usr/local/share/2d/cmd.bmp"),20,20)
+
+local w,h=gfx.size()
+
+gfx.preloadFB(bg)
+gfx.preloadFB(icon)
+
+print("loaded")
+sleep(1)
+
+gfx.box(0,0,w,h,0x000000,true)
+gfx.setMode(true)
+
+local frames=0
+local fps=0
+local lastTime=syscall.time()
+
+while true do
+    gfx.drawFB(0,0,bg)
+    gfx.box(0,h-20,w,20,0x808080,true)
+    gfx.drawFB(0,h-20,icon)
+
+    frames=frames+1
+
+    local now=syscall.time()
+    local elapsed=now-lastTime
+
+    if elapsed>=1 then
+        fps=frames/elapsed
+        frames=0
+        lastTime=now
+
+        syscall.write(1,string.format("FPS: %.2f\n",fps))
+    end
+end

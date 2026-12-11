@@ -1,0 +1,59 @@
+
+local root = tonumber((...)) or 1
+
+local function getTask(pid)
+    return syscall.getTask(pid)
+end
+
+local function printTree(pid, prefix, isLast, visited)
+    if visited[pid] then
+        print(prefix .. (isLast and "`-- " or "|-- ") .. "[cycle]")
+        return
+    end
+
+    local task = getTask(pid)
+    if not task then
+        return
+    end
+
+    visited[pid] = true
+
+    local connector = isLast and "`-- " or "|-- "
+
+    print(
+        prefix .. connector ..
+        tostring(task.name) ..
+        " [" .. tostring(task.pid) .. "]" ..
+        " (" .. tostring(task.status) .. ")"
+    )
+
+    local children = task.children or {}
+    local childPrefix = prefix .. (isLast and "    " or "|   ")
+
+    for i, childPid in ipairs(children) do
+        printTree(
+            childPid,
+            childPrefix,
+            i == #children,
+            visited
+        )
+    end
+
+    visited[pid] = nil
+end
+
+local task = getTask(root)
+
+if not task then
+    print("pstree: no such process: " .. tostring(root))
+    return
+end
+
+print(tostring(task.name) .. " [" .. tostring(task.pid) .. "]")
+
+local visited = {[root] = true}
+local children = task.children or {}
+
+for i, childPid in ipairs(children) do
+    printTree(childPid, "", i == #children, visited)
+end

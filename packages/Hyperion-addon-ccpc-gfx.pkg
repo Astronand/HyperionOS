@@ -9,6 +9,12 @@
         "Hyperion-firmware-cct"
     ],
     "version": "1.0.0",
-    "hash": "57809215ef3c6504a2eaa6f03e3a7d57",
-    "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Hyperion-addon-ccpc-gfx.tar.gz"
+    "tarball": "http://localhost:8000/packages/raw/Hyperion-addon-ccpc-gfx.tar",
+    "tarball_hash": "5672a9cb1b1e193da4bd5ab48af13586",
+    "gz": "http://localhost:8000/packages/raw/Hyperion-addon-ccpc-gfx.tar.gz",
+    "gz_hash": "b6b9b2abbac3655650ad34ce509df09c",
+    "zstd": "http://localhost:8000/packages/raw/Hyperion-addon-ccpc-gfx.tar.zst",
+    "zstd_hash": "e052d1282e0ca309bc87cd89bd7c190e",
+    "lz4": "http://localhost:8000/packages/raw/Hyperion-addon-ccpc-gfx.tar.lz4",
+    "lz4_hash": "8129feb86c99abff9542ab620d025363"
 }

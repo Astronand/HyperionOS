@@ -17,6 +17,7 @@
 ---@field firmware table extra apis for drivers to use
 ---@field status string run status
 ---@field beep fun(self, freq:number, ms:number) beep tone
+---@field hipwr boolean disable idle sleeping
 
 ---@class HyperionOS.kernel.EFI.screen
 ---@field print fun(self, text:string) prints with following \n
@@ -37,7 +38,7 @@
 ---@field seek fun(whence:"set"|"cur"|"end", offset:number): number moves the file pointer and returns the new position
 ---@field close fun() closes the open file
 
----@class disk
+---@class HyperionOS.types.disk
 ---@field address string ID of disk
 ---@field isReadOnly fun(self): boolean Is disk read only?
 ---@field spaceUsed fun(self): number Returns bytes used

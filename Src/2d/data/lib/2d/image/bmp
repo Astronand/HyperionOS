@@ -1,0 +1,158 @@
+--:Minify:--
+local fs = require("fs")
+
+local function u8(data, offset)
+    return data:byte(offset) or 0
+end
+
+local function u16(data, offset)
+    local a, b = data:byte(offset, offset + 1)
+    if not b then return nil end
+    return a + b * 256
+end
+
+local function u32(data, offset)
+    local a, b, c, d = data:byte(offset, offset + 3)
+    if not d then return nil end
+    return a + b * 256 + c * 65536 + d * 16777216
+end
+
+local function i32(data, offset)
+    local value = u32(data, offset)
+    if not value then return nil end
+
+    if value >= 2147483648 then
+        value = value - 4294967296
+    end
+
+    return value
+end
+
+local function parse_bmp(data)
+    if type(data) ~= "string" or #data < 54 then
+        return nil, "Invalid or truncated BMP file"
+    end
+
+    if data:sub(1, 2) ~= "BM" then
+        return nil, "Invalid BMP file signature"
+    end
+
+    local pixel_offset = u32(data, 11)
+    local header_size = u32(data, 15)
+    local width = i32(data, 19)
+    local height = i32(data, 23)
+    local planes = u16(data, 27)
+    local bpp = u16(data, 29)
+    local compression = u32(data, 31)
+
+    if not pixel_offset or not header_size or not width or not height then
+        return nil, "Invalid BMP header"
+    end
+
+    if header_size < 40 then
+        return nil, "Unsupported BMP header format"
+    end
+
+    if #data < 14 + header_size then
+        return nil, "Truncated BMP header"
+    end
+
+    if width <= 0 or height == 0 or height == -2147483648 then
+        return nil, "Invalid BMP dimensions"
+    end
+
+    if planes ~= 1 then
+        return nil, "Invalid BMP color planes"
+    end
+
+    if compression ~= 0 and compression ~= 3 then
+        return nil, "Unsupported BMP compression"
+    end
+
+    if bpp ~= 24 and bpp ~= 32 then
+        return nil, "Unsupported bit depth: " .. tostring(bpp)
+    end
+
+    local top_down = height < 0
+    height = math.abs(height)
+
+    local bytes_per_pixel = bpp / 8
+    local row_size = math.floor((width * bpp + 31) / 32) * 4
+
+    if pixel_offset < 14 + header_size then
+        return nil, "Invalid BMP pixel offset"
+    end
+
+    local required_size = pixel_offset + row_size * height
+
+    if required_size > #data then
+        return nil, "Truncated BMP pixel data"
+    end
+
+    local image = {
+        w = width,
+        h = height
+    }
+
+    local index = 1
+
+    for y = 0, height - 1 do
+        local src_y = top_down and y or (height - 1 - y)
+        local row_start = pixel_offset + src_y * row_size + 1
+
+        for x = 0, width - 1 do
+            local p = row_start + x * bytes_per_pixel
+
+            -- BMP stores colors in BGR(A) order.
+            local b = u8(data, p)
+            local g = u8(data, p + 1)
+            local r = u8(data, p + 2)
+            local a = bpp == 32 and u8(data, p + 3) or 255
+
+            -- Packed ARGB: 0xAARRGGBB
+            image[index] =
+                r * 65536 +
+                g * 256 +
+                b
+
+            index = index + 1
+        end
+    end
+
+    return image
+end
+
+local function from_file(filepath)
+    local file, err = fs.open(filepath, "r")
+
+    if not file then
+        return nil, "Could not open BMP file: " .. tostring(err)
+    end
+
+    local data = file.readAll()
+    file.close()
+
+    if not data then
+        return nil, "Could not read BMP file"
+    end
+
+    return parse_bmp(data)
+end
+
+local function load_bmp(source)
+    if type(source) ~= "string" then
+        return nil, "Expected a filepath or BMP string"
+    end
+
+    if source:sub(1, 2) == "BM" then
+        return parse_bmp(source)
+    end
+
+    return from_file(source)
+end
+
+return {
+    new = load_bmp,
+    from_file = from_file,
+    from_string = parse_bmp
+}

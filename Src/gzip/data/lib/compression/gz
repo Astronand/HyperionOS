@@ -1,0 +1,10 @@
+--:Minify:--
+local deflate=require("LibDeflate")
+local lib={magic="\31\139"}
+lib.compress=function(data)
+    return deflate:CompressGzip(data)
+end
+lib.decompress=function(data)
+    return deflate:DecompressGzip(data)
+end
+return lib

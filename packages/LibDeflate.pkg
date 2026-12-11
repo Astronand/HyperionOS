@@ -1,0 +1,18 @@
+{
+    "id": "LibDeflate",
+    "description": "Libdeflate for Hyperion",
+    "authors": [
+        "Hyperion",
+        "Haoqian He"
+    ],
+    "dependencies": [],
+    "version": "1.0.0-release",
+    "tarball": "http://localhost:8000/packages/raw/LibDeflate.tar",
+    "tarball_hash": "592d08a1634b5ff67c87b27f296b1b00",
+    "gz": "http://localhost:8000/packages/raw/LibDeflate.tar.gz",
+    "gz_hash": "8cf8900350f945a80c67e65d38779269",
+    "zstd": "http://localhost:8000/packages/raw/LibDeflate.tar.zst",
+    "zstd_hash": "12d4f65da84f0248b247e0f0b19a8069",
+    "lz4": "http://localhost:8000/packages/raw/LibDeflate.tar.lz4",
+    "lz4_hash": "09377ea3ac761fb761279b0255282654"
+}

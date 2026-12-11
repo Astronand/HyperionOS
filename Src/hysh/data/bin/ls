@@ -61,6 +61,7 @@ local function permStr(perms, etype)
     local function b(n) return math.floor(perms / (2^n)) % 2 == 1 end
     local t
     if etype == 0x01 then t = "l"
+    elseif etype == 0x02 then t="s"
     elseif etype == nil then t = "-"
     else t = "-" end
 
@@ -180,6 +181,7 @@ for i, v in ipairs(list) do
     local isDir    = fs.isDir(fullPath)
     local stat     = syscall.lstat and syscall.lstat(fullPath) or syscall.stat(fullPath)
     local isSym    = stat and stat.etype == 0x01
+    local isSock = stat and stat.etype == 0x02
 
     if isSym then
         syscall.devctl(1, "sfgc", 0x00FFFF)

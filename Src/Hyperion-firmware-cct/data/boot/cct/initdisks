@@ -1,4 +1,4 @@
---:Minify:--
+--:Minify:--!lz4
 local apis = ({...})[1]
 local BOOT_DRIVE_PATH = apis.BOOT_DRIVE_PATH
 local fs = apis.fs

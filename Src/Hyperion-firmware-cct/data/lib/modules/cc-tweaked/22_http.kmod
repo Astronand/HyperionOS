@@ -115,7 +115,12 @@ function handler.connect(fd, address)
         end
         if fdo.socket.active then
             fdo.socket.content=nil
-            fdo.socket.file.close()
+            if fdo.socket.file then
+                if fdo.socket.file.close then
+                    fdo.socket.file.close()
+                end
+            end
+            fdo.socket.file = nil
             fdo.socket.file=nil
         end
         fdo.socket.active=true
@@ -184,11 +189,21 @@ function handler.connect(fd, address)
     end
 
     fdo.handle.close = function()
-        fdo.socket.file.close()
-        fdo.socket.active=false
-        kernel.cct.httpqueue[fdo.socket.url] = nil
-        kernel.cct.httpresponse[fdo.socket.url] = nil
-        kernel.cct.httperror[fdo.socket.url] = nil
+        if fdo.socket.file then
+            if fdo.socket.file.close then
+                fdo.socket.file.close()
+            end
+
+            fdo.socket.file = nil
+        end
+
+        fdo.socket.active = false
+
+        if fdo.socket.url then
+            kernel.cct.httpqueue[fdo.socket.url] = nil
+            kernel.cct.httpresponse[fdo.socket.url] = nil
+            kernel.cct.httperror[fdo.socket.url] = nil
+        end
 
         return true
     end
@@ -196,12 +211,12 @@ function handler.connect(fd, address)
     return true
 end
 
-kernel.socket.registerProtocal(
+kernel.socket.registerProtocol(
     "http://",
     handler
 )
 
-kernel.socket.registerProtocal(
+kernel.socket.registerProtocol(
     "https://",
     handler
 )

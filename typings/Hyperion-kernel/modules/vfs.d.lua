@@ -6,6 +6,10 @@
 
 ---@class HyperionOS.kernel.vfs
 local vfs={}
+---@class HyperionOS.kernel.vfs
+---@field mounts table<string,string>
+---@field disks table<string|"$",HyperionOS.types.disk>
+---@field openfiles table
 
 --- Opens a file and returns its file descriptor.
 --- @param path string File path
@@ -200,7 +204,7 @@ function vfs.fsinfo() end
 --#region userspace
 
 ---@class HyperionOS.userspace.syscall
-local syscall={}
+local syscall
 
 --- Opens a file and returns its file descriptor.
 --- @param path string File path

@@ -1,0 +1,20 @@
+{
+    "id": "wget",
+    "description": "simple wget command",
+    "authors": [
+        "Hyperion",
+        "Astronand"
+    ],
+    "dependencies": [
+        "Hyperion-core"
+    ],
+    "version": "1.0.0",
+    "tarball": "http://localhost:8000/packages/raw/wget.tar",
+    "tarball_hash": "15841ee86f18de0fc6eb9c435c740ce6",
+    "gz": "http://localhost:8000/packages/raw/wget.tar.gz",
+    "gz_hash": "b8dba1570d64cd47986ea209a6fd8bcb",
+    "zstd": "http://localhost:8000/packages/raw/wget.tar.zst",
+    "zstd_hash": "bad13801113aa5c4175734a9e74a6de5",
+    "lz4": "http://localhost:8000/packages/raw/wget.tar.lz4",
+    "lz4_hash": "1b93feed5bfaddb77f241fccd77aebb4"
+}

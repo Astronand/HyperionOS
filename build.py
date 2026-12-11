@@ -2,7 +2,11 @@
 #!/usr/bin/env python3
 """
 Usage:
-    python build.py <target> [--arch cct|oc|ac|nc] [--release|--dev] [--ext PATH]
+    python build.py <target> [--arch cct|oc|ac|nc]
+    [--release|--dev]
+    [--ext PATH]
+    [--workers N]
+    [-o PATH]
 
 Targets:
     build
@@ -14,41 +18,32 @@ Targets:
     clean
     prod
     prod-mini
-
-Arch flags:
-    --arch cct
-    --arch oc
-    --arch ac
-    --arch nc
-
-External build roots:
-    --ext PATH
-    --ext PATH --ext PATH
-
-Release flags:
-    --release
-    --dev
 """
 
 import sys
+import os
 import shutil
 import argparse
 import subprocess
-import os
+
 from pathlib import Path
 from typing import Union
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
 
 PROJECT_ROOT = Path(__file__).resolve().parent
-SRC_ROOT     = PROJECT_ROOT / "Src"
-TEST_ROOT    = PROJECT_ROOT / "Test"
-BUILD_ROOT   = PROJECT_ROOT / "Build"
-PROD_ROOT    = PROJECT_ROOT / "prod"
+SRC_ROOT = PROJECT_ROOT / "Src"
+TEST_ROOT = PROJECT_ROOT / "Test"
+BUILD_ROOT = PROJECT_ROOT / "Build"
+PROD_ROOT = PROJECT_ROOT / "prod"
+
+DEFAULT_WORKERS = os.cpu_count() or 4
 
 ARCH_BOOT_DIR = {
     "cct": Path("boot") / "cct",
-    "oc":  Path("boot") / "oc",
-    "ac":  Path("boot") / "ac",
-    "nc":  Path("boot") / "nc"
+    "oc": Path("boot") / "oc",
+    "ac": Path("boot") / "ac",
+    "nc": Path("boot") / "nc"
 }
 
 
@@ -68,16 +63,24 @@ def cleanprod():
         print("Nothing to clean.")
 
 
-def has_minify_header(path: Path) -> bool:
+def get_minify_options(path: Path) -> tuple[bool, bool]:
     try:
         with path.open("r", encoding="utf-8", errors="ignore") as f:
             for _ in range(3):
-                if "--:Minify:--" in f.readline():
-                    return True
+                line = f.readline()
+
+                if "--:Minify:--" in line:
+                    return True, "--:Minify:--!lz4" not in line
+
     except OSError:
         pass
 
-    return False
+    return False, False
+
+
+def has_minify_header(path: Path) -> bool:
+    should_minify, _ = get_minify_options(path)
+    return should_minify
 
 
 def minify_file(src: Path) -> str:
@@ -88,11 +91,9 @@ def minify_file(src: Path) -> str:
     )
 
     if result.returncode != 0:
-        print(
-            f"    ! luamin failed: {result.stderr.strip()}",
-            file=sys.stderr
+        raise RuntimeError(
+            f"luamin failed for {src}:\n{result.stderr.strip()}"
         )
-        sys.exit(1)
 
     return result.stdout
 
@@ -102,13 +103,50 @@ def compress_lz4(data: bytes) -> bytes:
     return lz4.frame.compress(data)
 
 
+def process_file(
+    src: Path,
+    dst: Path,
+    minify: bool,
+    micro: bool
+):
+    try:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+
+        should_minify, should_lz4_compress = get_minify_options(src)
+
+        if should_minify and minify:
+            content = minify_file(src)
+
+            if micro and should_lz4_compress:
+                compressed = compress_lz4(content.encode("utf-8"))
+                dst.write_bytes(compressed)
+
+                return src, "Minified + LZ4"
+
+            dst.write_text(content, encoding="utf-8")
+
+            if micro:
+                return src, "Minified (LZ4 disabled)"
+
+            return src, "Minified"
+
+        shutil.copy2(src, dst)
+
+        return src, "Copied"
+
+    except Exception as exc:
+        return src, f"ERROR: {exc}"
+
+
 def process_root(
     src_root: Path,
     out_root: Path,
     minify: bool,
     micro: bool,
     arch: Union[str, None],
-    prod: bool
+    prod: bool,
+    workers: int,
+    include_test: bool = False
 ):
     if not src_root.is_dir():
         print(f"Skipping missing build root: {src_root}")
@@ -116,66 +154,77 @@ def process_root(
 
     print(f"Building from {src_root}")
     print(f"Output to     {out_root}")
+    print(f"Workers       {workers}")
     print()
+
+    tasks = []
 
     for pkg_dir in sorted(src_root.iterdir()):
         if not pkg_dir.is_dir():
             continue
 
-        if pkg_dir.name[:18] == "Hyperion-firmware-":
+        if pkg_dir.name.startswith("Hyperion-firmware-"):
             if pkg_dir.name != f"Hyperion-firmware-{arch}":
                 if not prod:
                     continue
 
-        data_dir = pkg_dir / "data"
+        data_dirs = [pkg_dir / "data"]
 
-        if not data_dir.is_dir():
-            continue
+        if include_test:
+            data_dirs.append(pkg_dir / "test")
 
-        print(f"== Package: {pkg_dir.name} ==")
-
-        for src in sorted(data_dir.rglob("*")):
-            if not src.is_file():
+        for data_dir in data_dirs:
+            if not data_dir.is_dir():
                 continue
 
-            rel = src.relative_to(data_dir)
+            print(f"== Package: {pkg_dir.name} ({data_dir.name}) ==")
 
-            dst = out_root / rel
+            for src in sorted(data_dir.rglob("*")):
+                if not src.is_file():
+                    continue
 
-            if prod:
-                dst = out_root / pkg_dir.name / rel
+                rel = src.relative_to(data_dir)
 
-            dst.parent.mkdir(parents=True, exist_ok=True)
-
-            print(f"  Processing: {src.relative_to(src_root)}")
-
-            if has_minify_header(src):
-                if minify:
-                    print("    > Minifying")
-
-                    content = minify_file(src)
-
-                    if micro:
-                        print("    > LZ4 compressing")
-
-                        compressed = compress_lz4(
-                            content.encode("utf-8")
-                        )
-
-                        dst.write_bytes(compressed)
-                    else:
-                        dst.write_text(
-                            content,
-                            encoding="utf-8"
-                        )
+                if prod:
+                    dst = out_root / pkg_dir.name / rel
                 else:
-                    print("    > Copying")
-                    shutil.copy2(src, dst)
-            else:
-                print("    > Copying")
-                shutil.copy2(src, dst)
+                    dst = out_root / rel
 
-        print()
+                tasks.append((src, dst))
+
+    if not tasks:
+        print("No files to process.\n")
+        return
+
+    errors = []
+
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        futures = {
+            executor.submit(
+                process_file,
+                src,
+                dst,
+                minify,
+                micro
+            ): src
+            for src, dst in tasks
+        }
+
+        for future in as_completed(futures):
+            src, status = future.result()
+
+            if status.startswith("ERROR:"):
+                errors.append((src, status))
+                print(f"  ! {src}: {status}")
+            else:
+                print(f"  {status}: {src.relative_to(src_root)}")
+
+    print()
+    
+    if errors:
+        raise RuntimeError(
+            f"{len(errors)} file(s) failed while processing {src_root}"
+        )
 
 
 def install_bootloader(arch: str, release: bool):
@@ -188,41 +237,30 @@ def install_bootloader(arch: str, release: bool):
         eeprom_dst_name = "uefi.lua"
 
     if arch != "nc":
-        print(
-            f"  Installing: eeprom -> Build/{eeprom_dst_name}"
-        )
+        print(f"  Installing: eeprom -> Build/{eeprom_dst_name}")
 
         shutil.copy2(
             eeprom,
             BUILD_ROOT / eeprom_dst_name
         )
     else:
-        print(
-            "  Installing: eeprom -> Build/eeprom (reference only)"
-        )
+        print("  Installing: eeprom -> Build/eeprom (reference only)")
 
         shutil.copy2(
             eeprom,
             BUILD_ROOT / "eeprom"
         )
 
-    if arch == "cct":
+    if arch in ("cct", "nc"):
         fstab = BUILD_ROOT / "root" / "boot" / "fstab"
 
-        with open(fstab, "r") as file:
+        with fstab.open("r") as file:
             content = file.read()
 
-        with open(fstab, "w") as file:
-            file.write("U root;/\n" + content)
+        prefix = "U root;/\n" if arch == "cct" else "U 0:root;/\n"
 
-    if arch == "nc":
-        fstab = BUILD_ROOT / "root" / "boot" / "fstab"
-
-        with open(fstab, "r") as file:
-            content = file.read()
-
-        with open(fstab, "w") as file:
-            file.write("U 0:root;/\n" + content)
+        with fstab.open("w") as file:
+            file.write(prefix + content)
 
 
 def run_build(
@@ -232,25 +270,27 @@ def run_build(
     arch: Union[str, None],
     release: bool,
     prod: bool,
-    ext_roots: list[Path]
+    ext_roots: list[Path],
+    workers: int
 ):
     clean()
-    BUILD_ROOT.mkdir()
+    BUILD_ROOT.mkdir(parents=True, exist_ok=True)
 
     if prod:
         cleanprod()
-        PROD_ROOT.mkdir()
+        PROD_ROOT.mkdir(parents=True, exist_ok=True)
 
     out_root = BUILD_ROOT / "root" if arch else BUILD_ROOT
 
-    # Main source root.
     process_root(
         SRC_ROOT,
         out_root,
         minify,
         micro,
         arch,
-        False
+        False,
+        workers,
+        include_test=include_test
     )
 
     if prod:
@@ -260,10 +300,10 @@ def run_build(
             minify,
             micro,
             arch,
-            True
+            True,
+            workers
         )
 
-    # Additional external build roots.
     for ext_root in ext_roots:
         process_root(
             ext_root,
@@ -271,7 +311,9 @@ def run_build(
             minify,
             micro,
             arch,
-            False
+            False,
+            workers,
+            include_test=include_test
         )
 
         if prod:
@@ -281,25 +323,13 @@ def run_build(
                 minify,
                 micro,
                 arch,
-                True
+                True,
+                workers
             )
-
-    # Test source root.
-    if include_test:
-        process_root(
-            TEST_ROOT,
-            out_root,
-            minify,
-            micro,
-            arch,
-            False
-        )
 
     if arch:
         print("Installing bootloader files ...")
-
         install_bootloader(arch, release)
-
         print()
 
         boot_root = out_root / "boot"
@@ -309,61 +339,51 @@ def run_build(
 
 
 def _make_firstboot_kmod(users):
-    lines = []
-
-    lines.append("local kernel = ...")
-    lines.append("local auth = kernel.auth")
-    lines.append("")
+    lines = [
+        "local kernel = ...",
+        "local auth = kernel.auth",
+        ""
+    ]
 
     for username, password in users:
         u = username.replace("\\", "\\\\").replace("'", "\\'")
         p = password.replace("\\", "\\\\").replace("'", "\\'")
 
         if username == "root":
-            lines.append("do")
-            lines.append(
-                "  local ok, err = auth.setPassword(0, '" + p + "')"
-            )
-            lines.append("  if ok then")
-            lines.append(
-                "    kernel.log('FIRSTBOOT: root password set')"
-            )
-            lines.append("  else")
-            lines.append(
-                "    kernel.log('FIRSTBOOT: root password error: ' .. tostring(err), 'ERROR')"
-            )
-            lines.append("  end")
-            lines.append("end")
+            lines.extend([
+                "do",
+                f"  local ok, err = auth.setPassword(0, '{p}')",
+                "  if ok then",
+                "    kernel.log('FIRSTBOOT: root password set')",
+                "  else",
+                "    kernel.log('FIRSTBOOT: root password error: ' .. tostring(err), 'ERROR')",
+                "  end",
+                "end",
+                ""
+            ])
         else:
-            lines.append("do")
-            lines.append(
-                "  local uid, err = auth.newUser('" + u + "', '" + p + "')"
-            )
-            lines.append("  if uid then")
-            lines.append(
-                "    kernel.log('FIRSTBOOT: created user " + u + " uid=' .. tostring(uid))"
-            )
-            lines.append("  else")
-            lines.append(
-                "    kernel.log('FIRSTBOOT: failed to create user " + u + ": ' .. tostring(err), 'ERROR')"
-            )
-            lines.append("  end")
-            lines.append("end")
+            lines.extend([
+                "do",
+                f"  local uid, err = auth.newUser('{u}', '{p}')",
+                "  if uid then",
+                f"    kernel.log('FIRSTBOOT: created user {u} uid=' .. tostring(uid))",
+                "  else",
+                f"    kernel.log('FIRSTBOOT: failed to create user {u}: ' .. tostring(err), 'ERROR')",
+                "  end",
+                "end",
+                ""
+            ])
 
-        lines.append("")
-
-    lines.append("do")
-    lines.append("  local ok, err = pcall(function()")
-    lines.append(
-        "    kernel.vfs.remove('/lib/modules/Hyperion/50_firstboot_users.kmod')"
-    )
-    lines.append("  end)")
-    lines.append("  if not ok then")
-    lines.append(
-        "    kernel.log('FIRSTBOOT: could not self-delete: ' .. tostring(err), 'WARN')"
-    )
-    lines.append("  end")
-    lines.append("end")
+    lines.extend([
+        "do",
+        "  local ok, err = pcall(function()",
+        "    kernel.vfs.remove('/lib/modules/Hyperion/50_firstboot_users.kmod')",
+        "  end)",
+        "  if not ok then",
+        "    kernel.log('FIRSTBOOT: could not self-delete: ' .. tostring(err), 'WARN')",
+        "  end",
+        "end"
+    ])
 
     return "\n".join(lines) + "\n"
 
@@ -392,6 +412,41 @@ def inject_makeusers(users, arch):
     )
 
 
+def move_build(output_dir: Path):
+    output_dir = output_dir.expanduser().resolve()
+    build_dir = BUILD_ROOT.resolve()
+
+    if output_dir == build_dir:
+        print(f"Build remains at {BUILD_ROOT}")
+        return
+
+    if build_dir in output_dir.parents:
+        raise ValueError(
+            f"Output directory cannot be inside Build: {output_dir}"
+        )
+
+    if output_dir in build_dir.parents:
+        raise ValueError(
+            f"Output directory cannot contain Build: {output_dir}"
+        )
+
+    print("Moving build:")
+    print(f"  From: {build_dir}")
+    print(f"  To:   {output_dir}")
+
+    output_dir.parent.mkdir(parents=True, exist_ok=True)
+
+    if output_dir.exists():
+        if output_dir.is_dir():
+            shutil.rmtree(output_dir)
+        else:
+            output_dir.unlink()
+
+    shutil.move(str(build_dir), str(output_dir))
+
+    print(f"Build moved to {output_dir}")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="HyperionOS build script"
@@ -415,23 +470,20 @@ def main():
     parser.add_argument(
         "--arch",
         choices=["cct", "oc", "ac", "nc"],
-        default=None,
-        help="Target architecture"
+        default=None
     )
 
     parser.add_argument(
         "--release",
         dest="release",
         action="store_true",
-        default=True,
-        help="Release build: eeprom placed as startup.lua (default)"
+        default=True
     )
 
     parser.add_argument(
         "--dev",
         dest="release",
-        action="store_false",
-        help="Dev build: boot.lua and eeprom copied unchanged"
+        action="store_false"
     )
 
     parser.add_argument(
@@ -439,11 +491,15 @@ def main():
         metavar="PATH",
         type=Path,
         action="append",
-        default=[],
-        help=(
-            "Additional external build root. "
-            "Can be specified multiple times."
-        )
+        default=[]
+    )
+
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=DEFAULT_WORKERS,
+        metavar="N",
+        help=f"Number of parallel workers (default: {DEFAULT_WORKERS})"
     )
 
     parser.add_argument(
@@ -451,16 +507,21 @@ def main():
         metavar=("USERNAME", "PASSWORD"),
         nargs=2,
         action="append",
-        default=[],
-        help=(
-            "Pre-create a user on first boot (dev builds only). "
-            "May be specified multiple times. "
-            "Example: --makeuser root secretpass "
-            "--makeuser alice alicepass"
-        )
+        default=[]
+    )
+
+    parser.add_argument(
+        "-o",
+        "--out",
+        metavar="PATH",
+        type=Path,
+        default=None
     )
 
     args = parser.parse_args()
+
+    if args.workers < 1:
+        parser.error("--workers must be at least 1")
 
     if args.makeuser and args.release:
         parser.error("--makeuser is only allowed with --dev builds")
@@ -469,7 +530,6 @@ def main():
         clean()
         return
 
-    # Resolve external roots relative to the current working directory.
     ext_roots = []
 
     for path in args.ext:
@@ -479,6 +539,16 @@ def main():
             parser.error(f"External build root does not exist: {path}")
 
         ext_roots.append(path)
+
+    if args.out is not None:
+        output_dir = args.out.expanduser().resolve()
+
+        if output_dir == BUILD_ROOT.resolve():
+            args.out = None
+        elif BUILD_ROOT.resolve() in output_dir.parents:
+            parser.error("Output directory cannot be inside Build")
+        elif output_dir in BUILD_ROOT.resolve().parents:
+            parser.error("Output directory cannot contain Build")
 
     prod = "prod" in args.target
     minify = "mini" in args.target or "micro" in args.target
@@ -492,7 +562,8 @@ def main():
         arch=args.arch,
         release=args.release,
         prod=prod,
-        ext_roots=ext_roots
+        ext_roots=ext_roots,
+        workers=args.workers
     )
 
     if args.makeuser:
@@ -504,6 +575,11 @@ def main():
         )
 
         print()
+
+    if args.out is not None:
+        move_build(args.out)
+    else:
+        print(f"Build output: {BUILD_ROOT}")
 
     print("Build complete.")
 

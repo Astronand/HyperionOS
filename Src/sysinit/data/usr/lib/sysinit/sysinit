@@ -1,13 +1,11 @@
 --:Minify:--
-local kernel=...
-kernel.log("Sysinit started...")
-kernel.saveLog()
+syscall.log("Sysinit started...")
 local fs=require("fs")
-kernel.log("Loaded fs")
+syscall.log("Loaded fs")
 
 -- config file path setup
 if not fs.exists("/etc/sysinit/") then
-    kernel.log("Creating conf path")
+    syscall.log("Creating conf path")
     fs.mkdir("/etc/sysinit/")
     fs.mkdir("/etc/sysinit/autorun/")
     fs.mkdir("/etc/sysinit/system/")
@@ -18,25 +16,23 @@ local files = fs.list("/etc/sysinit/autorun/")
 if not files then error("Failed to list autorun") end
 for i,v in ipairs(files) do
     local filepath = "/etc/sysinit/autorun/" .. v
-    kernel.log("Executing startup script: " .. filepath)
+    syscall.log("Executing startup script: " .. filepath)
     local startupFunc, err = load(fs.readAllText(filepath), "@" .. filepath)
     if not startupFunc then
-        kernel.log("Error loading startup script '" .. filepath .. "': " .. err, "ERROR", 0xFF0000)
+        syscall.log("Error loading startup script '" .. filepath .. "': " .. err, "ERROR", 0xFF0000)
     else
         syscall.spawn(function()
             local status, err = xpcall(startupFunc, debug.traceback)
             if not status then
-                kernel.log("Error executing startup script '" .. filepath .. "': " .. err, "ERROR", 0xFF0000)
+                syscall.log("Error executing startup script '" .. filepath .. "': " .. err, "ERROR", 0xFF0000)
             else
-                kernel.log("Successfully executed startup script: " .. filepath)
+                syscall.log("Successfully executed startup script: " .. filepath)
             end
         end, "startup:" .. v, nil,nil,nil,true)
     end
 end
-kernel.log("sysinit complete")
-kernel.saveLog()
+syscall.log("sysinit complete")
 
 while true do
     sleep(5)
-    kernel.saveLog()
 end
