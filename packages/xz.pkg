@@ -10,12 +10,12 @@
     ],
     "dependencies": [],
     "version": "1.0.0",
-    "tarball": "http://localhost:8000/packages/raw/xz.tar",
+    "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/xz.tar",
     "tarball_hash": "7020c26276fc59269a409eaa01611adc",
-    "gz": "http://localhost:8000/packages/raw/xz.tar.gz",
+    "gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/xz.tar.gz",
     "gz_hash": "16eff532da0e1858d153f375eb8ddf1e",
-    "zstd": "http://localhost:8000/packages/raw/xz.tar.zst",
+    "zstd": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/xz.tar.zst",
     "zstd_hash": "30c45cd41d494271fc7ddd6e769b37fb",
-    "lz4": "http://localhost:8000/packages/raw/xz.tar.lz4",
+    "lz4": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/xz.tar.lz4",
     "lz4_hash": "fdbb195cefa612f682eb321d3453c6b1"
 }

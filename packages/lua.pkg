@@ -7,12 +7,12 @@
     ],
     "dependencies": [],
     "version": "1.2.0",
-    "tarball": "http://localhost:8000/packages/raw/lua.tar",
+    "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/lua.tar",
     "tarball_hash": "84c6e3b5b75b12e588657934aae550bf",
-    "gz": "http://localhost:8000/packages/raw/lua.tar.gz",
+    "gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/lua.tar.gz",
     "gz_hash": "39967776dd6a8d182ac9c448a8673b93",
-    "zstd": "http://localhost:8000/packages/raw/lua.tar.zst",
+    "zstd": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/lua.tar.zst",
     "zstd_hash": "0ab98277419af40bb08a991fcf1d2cf8",
-    "lz4": "http://localhost:8000/packages/raw/lua.tar.lz4",
+    "lz4": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/lua.tar.lz4",
     "lz4_hash": "ae21912cd663b11a731dca9876c89f47"
 }

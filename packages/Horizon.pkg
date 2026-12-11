@@ -4,12 +4,12 @@
     "authors": [],
     "dependencies": [],
     "version": "0.0.0",
-    "tarball": "http://localhost:8000/packages/raw/Horizon.tar",
+    "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Horizon.tar",
     "tarball_hash": "97c55ebacc54557c61f72c51592f14df",
-    "gz": "http://localhost:8000/packages/raw/Horizon.tar.gz",
+    "gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Horizon.tar.gz",
     "gz_hash": "c36abd4f8b655d9908652f1e1676c0a5",
-    "zstd": "http://localhost:8000/packages/raw/Horizon.tar.zst",
+    "zstd": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Horizon.tar.zst",
     "zstd_hash": "4d26699c6bd4a60e71ee77bbf6ee1b6e",
-    "lz4": "http://localhost:8000/packages/raw/Horizon.tar.lz4",
+    "lz4": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Horizon.tar.lz4",
     "lz4_hash": "1330071020889d46cbe8c92f824a11a2"
 }

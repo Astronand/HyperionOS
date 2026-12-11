@@ -4,12 +4,12 @@
     "authors": [],
     "dependencies": [],
     "version": "0.0.0",
-    "tarball": "http://localhost:8000/packages/raw/dbus.tar",
+    "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/dbus.tar",
     "tarball_hash": "9d23babe925a1d314a994fdd94de5c40",
-    "gz": "http://localhost:8000/packages/raw/dbus.tar.gz",
+    "gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/dbus.tar.gz",
     "gz_hash": "96827c7f2539eaecf5797a26ced3f3ac",
-    "zstd": "http://localhost:8000/packages/raw/dbus.tar.zst",
+    "zstd": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/dbus.tar.zst",
     "zstd_hash": "747195e00da504fe0330c9c8f247aa28",
-    "lz4": "http://localhost:8000/packages/raw/dbus.tar.lz4",
+    "lz4": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/dbus.tar.lz4",
     "lz4_hash": "6774c181cdd9f801289b5808289c507e"
 }
