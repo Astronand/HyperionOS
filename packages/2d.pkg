@@ -1,0 +1,18 @@
+{
+    "id": "2d",
+    "description": "No description provided",
+    "authors": [
+        "Hyperion",
+        "Astronand"
+    ],
+    "dependencies": [],
+    "version": "0.0.0",
+    "tarball": "http://localhost:8000/packages/raw/2d.tar",
+    "tarball_hash": "c5e376707d128251aa1695f98cc211ab",
+    "gz": "http://localhost:8000/packages/raw/2d.tar.gz",
+    "gz_hash": "7a7d482e8eace6c6b4b21b7a910c14a3",
+    "zstd": "http://localhost:8000/packages/raw/2d.tar.zst",
+    "zstd_hash": "7c41bdd9a813e7db471d627b5c1725b0",
+    "lz4": "http://localhost:8000/packages/raw/2d.tar.lz4",
+    "lz4_hash": "32ece0074da3db0716abf49fd35798c8"
+}

@@ -1,0 +1,29 @@
+--:Minify:--
+---@type HyperionOS.kernel
+local kernel = ...
+kernel.kthreadd={taskqueue=queue()}
+kernel.kthreadd.func = function()
+    kernel.kthreadd.pid=tostring(kernel.currentTask.pid)
+    for i,v in pairs(kernel.processes) do
+        kernel.log("Spawning kernel start task "..i)
+        kernel.hpv.spawn(function()
+            local status, err = xpcall(v,debug.traceback)
+            if not status then
+                kernel.log("Error executing kernel task '" .. i .. "': " .. err, "ERROR", 0xFF0000)
+            else
+                kernel.log("Successfully executed kernel task: " .. i)
+            end
+        end, i, nil,nil,nil,true)
+    end
+    
+    while true do
+        sleep(5)
+        kernel.saveLog()
+    end
+end
+
+kernel.spawn=function(func, name)
+    local ot=kernel.ctxsw(kernel.tasks[kernel.kthreadd.pid])
+    kernel.hpv.spawn(func, name, nil,nil,nil,true)
+    kernel.ctxsw(ot)
+end

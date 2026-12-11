@@ -1,7 +1,8 @@
---:Minify:--
+--:Minify:--!lz4
 local EFI=...
 --pf
 EFI.beep(440, 500)
+EFI.hipwr=true
 local screen=EFI.screenCtl
 local ifs=EFI.initfs
 local disks=EFI.disks
@@ -27,19 +28,19 @@ kernel.sleep=sleep
 _G.sleep=nil
 local windowsExp = false
 
-function kernel.log(msg, level, c, nopanic)
+function kernel.log(msg, tag, c, nopanic)
     local f=function()
         c=c or 0x6D6D6D
-        kernel.LOG_Text = kernel.LOG_Text..tostring(EFI:date()).." "..kernel.users[kernel.uid].." "..kernel.process.."["..tostring(level or "INFO").."]: "..msg.."\n"
+        kernel.LOG_Text = kernel.LOG_Text..tostring(EFI:date()).." "..kernel.users[kernel.uid].." "..kernel.process.."["..tostring(tag or "INFO").."]: "..msg.."\n"
         if kernel.status == "start" then
             screen:setTextColor(c)
-            screen:print(tostring(EFI:date()).." "..kernel.users[kernel.uid].." "..kernel.process.."["..tostring(level or "INFO").."]: "..msg)
+            screen:print(tostring(EFI:date()).." "..kernel.users[kernel.uid].." "..kernel.process.."["..tostring(tag or "INFO").."]: "..msg)
         elseif kernel.status == "term" then
             kernel.standbyTask=kernel.currentTask
             kernel.currentTask=kernel.kernelTask
             local file=kernel.vfs.open("/dev/console", "w")
             kernel.vfs.devctl(file,"sfgc",c)
-            kernel.vfs.write(file,tostring(EFI:date()).." "..kernel.users[kernel.uid].." "..kernel.process.."["..tostring(level or "INFO").."]: "..msg.."\n")
+            kernel.vfs.write(file,tostring(EFI:date()).." "..kernel.users[kernel.uid].." "..kernel.process.."["..tostring(tag or "INFO").."]: "..msg.."\n")
             kernel.vfs.close(file)
             kernel.currentTask=kernel.standbyTask
         end
@@ -380,6 +381,17 @@ function kernel.runWhenLoaded(func)
     return #kernel.runhooks
 end
 
+--[[
+function kernel.loadModule(data)
+    if kernel.vfs.exists(data) then
+        local f=kernel.vfs.open(data,"r")
+        data=kernel.vfs.read(1024*1024*4)
+        kernel.vfs.close(f)
+    end
+    local func=load(data, "RuntimeModule")
+end
+]]
+
 kernel.kernelTask = {
     name="kernel",
     status="R",
@@ -400,6 +412,14 @@ kernel.kernelTask = {
     numRuns=0
 }
 kernel.currentTask = kernel.kernelTask
+
+function kernel.ctxsw(task)
+    local t=kernel.currentTask
+    kernel.currentTask=task
+    kernel.uid=kernel.currentTask.euid or kernel.currentTask.uid
+    kernel.process=kernel.currentTask.name
+    return t
+end
 
 function kernel.shutdown()
     kernel.exitMain=true
@@ -463,6 +483,515 @@ kernel.syscalls["saveLog"]=function()
         kernel.saveLog()
     end
 end
+
+local nativeLoad = load
+kernel.nativeLoad = load
+
+local function lz4FrameDecompress(frame)
+    if type(frame) ~= "string" then
+        error("LZ4 input must be a string", 0)
+    end
+
+    local frameMagic = string.char(4, 34, 77, 24)
+    local framePos = 1
+    local frames = {}
+
+    local function readU32(data, pos)
+        if pos + 3 > #data then
+            error("truncated LZ4 frame", 0)
+        end
+        local a, b, c, d = data:byte(pos, pos + 3)
+        return a + b * 256 + c * 65536 + d * 16777216, pos + 4
+    end
+
+    local function appendString(out, data)
+        for i = 1, #data do
+            out[#out + 1] = data:byte(i)
+        end
+    end
+
+    local function bytesToString(bytes)
+        local chunks = {}
+        local unpackValues = table.unpack or unpack
+        local chunkSize = 4096
+        for first = 1, #bytes, chunkSize do
+            local last = math.min(first + chunkSize - 1, #bytes)
+            chunks[#chunks + 1] = string.char(unpackValues(bytes, first, last))
+        end
+        return table.concat(chunks)
+    end
+
+    while framePos <= #frame do
+        if frame:sub(framePos, framePos + 3) ~= frameMagic then
+            error("invalid LZ4 frame magic", 0)
+        end
+        framePos = framePos + 4
+
+        if framePos + 1 > #frame then
+            error("truncated LZ4 frame header", 0)
+        end
+
+        local flg = frame:byte(framePos)
+        local bd = frame:byte(framePos + 1)
+        framePos = framePos + 2
+
+        if math.floor(flg / 64) ~= 1 then
+            error("unsupported LZ4 frame version", 0)
+        end
+        if math.floor((flg % 4) / 2) ~= 0 then
+            error("reserved LZ4 frame flag is set", 0)
+        end
+
+        local hasBlockChecksum = math.floor(flg / 16) % 2 == 1
+        local hasContentSize = math.floor(flg / 8) % 2 == 1
+        local hasContentChecksum = math.floor(flg / 4) % 2 == 1
+        local hasDictionaryId = flg % 2 == 1
+        local blockMaxCode = math.floor(bd / 16) % 8
+        if blockMaxCode < 4 or blockMaxCode > 7 then
+            error("invalid LZ4 maximum block size", 0)
+        end
+
+        if hasContentSize then
+            if framePos + 7 > #frame then
+                error("truncated LZ4 content-size field", 0)
+            end
+            framePos = framePos + 8
+        end
+        if hasDictionaryId then
+            if framePos + 3 > #frame then
+                error("truncated LZ4 dictionary-id field", 0)
+            end
+            framePos = framePos + 4
+        end
+
+        if framePos > #frame then
+            error("truncated LZ4 header checksum", 0)
+        end
+        framePos = framePos + 1
+
+        local output = {}
+
+        while true do
+            local blockSize
+            blockSize, framePos = readU32(frame, framePos)
+            if blockSize == 0 then
+                break
+            end
+
+            local uncompressed = blockSize >= 2147483648
+            local compressedSize = blockSize % 2147483648
+            if compressedSize == 0 or framePos + compressedSize - 1 > #frame then
+                error("invalid or truncated LZ4 block", 0)
+            end
+
+            local block = frame:sub(framePos, framePos + compressedSize - 1)
+            framePos = framePos + compressedSize
+
+            if uncompressed then
+                appendString(output, block)
+            else
+                local p = 1
+                while p <= #block do
+                    local token = block:byte(p)
+                    p = p + 1
+
+                    local literalLength = math.floor(token / 16)
+                    if literalLength == 15 then
+                        local extension
+                        repeat
+                            if p > #block then
+                                error("truncated LZ4 literal length", 0)
+                            end
+                            extension = block:byte(p)
+                            p = p + 1
+                            literalLength = literalLength + extension
+                        until extension ~= 255
+                    end
+
+                    if p + literalLength - 1 > #block then
+                        error("truncated LZ4 literals", 0)
+                    end
+                    for i = 0, literalLength - 1 do
+                        output[#output + 1] = block:byte(p + i)
+                    end
+                    p = p + literalLength
+
+                    if p > #block then
+                        break
+                    end
+                    if p + 1 > #block then
+                        error("truncated LZ4 match offset", 0)
+                    end
+
+                    local offset = block:byte(p) + block:byte(p + 1) * 256
+                    p = p + 2
+                    if offset == 0 or offset > #output then
+                        error("invalid LZ4 match offset", 0)
+                    end
+
+                    local matchLength = token % 16
+                    if matchLength == 15 then
+                        local extension
+                        repeat
+                            if p > #block then
+                                error("truncated LZ4 match length", 0)
+                            end
+                            extension = block:byte(p)
+                            p = p + 1
+                            matchLength = matchLength + extension
+                        until extension ~= 255
+                    end
+                    matchLength = matchLength + 4
+
+                    for _ = 1, matchLength do
+                        output[#output + 1] = output[#output - offset + 1]
+                    end
+                end
+            end
+
+            if hasBlockChecksum then
+                if framePos + 3 > #frame then
+                    error("truncated LZ4 block checksum", 0)
+                end
+                framePos = framePos + 4
+            end
+        end
+
+        if hasContentChecksum then
+            if framePos + 3 > #frame then
+                error("truncated LZ4 content checksum", 0)
+            end
+            framePos = framePos + 4
+        end
+
+        frames[#frames + 1] = bytesToString(output)
+    end
+
+    return table.concat(frames)
+end
+
+_G.load = function(chunk, chunkname, mode, env)
+    if type(chunk) == "string"
+        and chunk:sub(1, 4) == string.char(4, 34, 77, 24) then
+        local ok, decoded = pcall(lz4FrameDecompress, chunk)
+        if not ok then
+            return nil, decoded
+        end
+        chunk = decoded
+    end
+
+    return nativeLoad(chunk, chunkname, mode, env)
+end
+
+kernel.decompressLZ4Frame = lz4FrameDecompress
+kernel.syscalls["decompressLZ4"]=lz4FrameDecompress
+
+local function lz4FrameCompress(data)
+    if type(data) ~= "string" then
+        error("LZ4 input must be a string", 0)
+    end
+
+    local function u32(n)
+        return n % 4294967296
+    end
+
+    local function bitXor(a, b)
+        local result = 0
+        local power = 1
+
+        a = u32(a)
+        b = u32(b)
+
+        for _ = 1, 32 do
+            if a % 2 ~= b % 2 then
+                result = result + power
+            end
+
+            a = math.floor(a / 2)
+            b = math.floor(b / 2)
+            power = power * 2
+        end
+
+        return result
+    end
+
+    local function bitLShift(a, n)
+        return u32(u32(a) * 2 ^ n)
+    end
+
+    local function bitRShift(a, n)
+        return math.floor(u32(a) / 2 ^ n)
+    end
+
+    local function rotl(a, n)
+        return u32(
+            bitLShift(a, n) +
+            bitRShift(a, 32 - n)
+        )
+    end
+
+    local function readU32(s, p)
+        local a, b, c, d = s:byte(p, p + 3)
+
+        return a + b * 256 + c * 65536 + d * 16777216
+    end
+
+    local function writeU32(n)
+        n = u32(n)
+
+        return string.char(
+            n % 256,
+            math.floor(n / 256) % 256,
+            math.floor(n / 65536) % 256,
+            math.floor(n / 16777216) % 256
+        )
+    end
+
+    local P1 = 2654435761
+    local P2 = 2246822519
+    local P3 = 3266489917
+    local P4 = 668265263
+    local P5 = 374761393
+
+    local function xxh32(s)
+        local len = #s
+        local p = 1
+        local h
+
+        local function round(acc, input)
+            acc = u32(acc + u32(input * P2))
+            acc = rotl(acc, 13)
+            return u32(acc * P1)
+        end
+
+        if len >= 16 then
+            local v1 = u32(P1 + P2)
+            local v2 = P2
+            local v3 = 0
+            local v4 = u32(-P1)
+
+            while p <= len - 15 do
+                v1 = round(v1, readU32(s, p))
+                v2 = round(v2, readU32(s, p + 4))
+                v3 = round(v3, readU32(s, p + 8))
+                v4 = round(v4, readU32(s, p + 12))
+
+                p = p + 16
+            end
+
+            h = u32(
+                rotl(v1, 1) +
+                rotl(v2, 7) +
+                rotl(v3, 12) +
+                rotl(v4, 18)
+            )
+        else
+            h = P5
+        end
+
+        h = u32(h + len)
+
+        while p <= len - 3 do
+            h = u32(h + u32(readU32(s, p) * P3))
+            h = u32(rotl(h, 17) * P4)
+
+            p = p + 4
+        end
+
+        while p <= len do
+            h = u32(h + u32(s:byte(p) * P5))
+            h = u32(rotl(h, 11) * P1)
+
+            p = p + 1
+        end
+
+        h = bitXor(h, bitRShift(h, 16))
+        h = u32(h * P2)
+        h = bitXor(h, bitRShift(h, 13))
+        h = u32(h * P3)
+        h = bitXor(h, bitRShift(h, 16))
+
+        return u32(h)
+    end
+
+    local function compressBlock(src)
+        local n = #src
+
+        if n < 13 then
+            return src
+        end
+
+        local output = {}
+        local hashTable = {}
+
+        local anchor = 1
+        local i = 1
+
+        local function emitLength(length)
+            local result = {}
+
+            while length >= 255 do
+                result[#result + 1] = string.char(255)
+                length = length - 255
+            end
+
+            result[#result + 1] = string.char(length)
+
+            return table.concat(result)
+        end
+
+        local function emitSequence(
+            literalStart,
+            literalLength,
+            offset,
+            matchLength
+        )
+            local matchCode = matchLength and matchLength - 4 or 0
+
+            local token =
+                math.min(literalLength, 15) * 16 +
+                math.min(matchCode, 15)
+
+            output[#output + 1] = string.char(token)
+
+            if literalLength >= 15 then
+                output[#output + 1] =
+                    emitLength(literalLength - 15)
+            end
+
+            if literalLength > 0 then
+                output[#output + 1] = src:sub(
+                    literalStart,
+                    literalStart + literalLength - 1
+                )
+            end
+
+            if offset then
+                output[#output + 1] = string.char(
+                    offset % 256,
+                    math.floor(offset / 256)
+                )
+
+                if matchCode >= 15 then
+                    output[#output + 1] =
+                        emitLength(matchCode - 15)
+                end
+            end
+        end
+
+        while i <= n - 12 do
+            local sequence = readU32(src, i)
+            local hash = u32(sequence * 2654435761) % 65536
+
+            local previous = hashTable[hash]
+            hashTable[hash] = i
+
+            local matchLength = 0
+            local matchOffset = 0
+
+            if previous and i - previous <= 65535 then
+                if src:sub(previous, previous + 3) ==
+                    src:sub(i, i + 3) then
+
+                    matchOffset = i - previous
+                    matchLength = 4
+
+                    local maxLength = n - 5 - i + 1
+
+                    while matchLength < maxLength do
+                        if src:byte(previous + matchLength) ~=
+                            src:byte(i + matchLength) then
+                            break
+                        end
+
+                        matchLength = matchLength + 1
+                    end
+                end
+            end
+
+            if matchLength >= 4 then
+                local literalLength = i - anchor
+
+                emitSequence(
+                    anchor,
+                    literalLength,
+                    matchOffset,
+                    matchLength
+                )
+
+                local oldI = i
+
+                i = i + matchLength
+                anchor = i
+
+                for p = oldI + 1, math.min(i - 1, n - 12) do
+                    local h =
+                        u32(readU32(src, p) * 2654435761) % 65536
+
+                    hashTable[h] = p
+                end
+            else
+                i = i + 1
+            end
+        end
+
+        local literalLength = n - anchor + 1
+
+        emitSequence(
+            anchor,
+            literalLength,
+            nil,
+            nil
+        )
+
+        return table.concat(output)
+    end
+
+    local BLOCK_SIZE = 65536
+    local MAGIC = string.char(4, 34, 77, 24)
+
+    local descriptor = string.char(
+        0x60,
+        0x40
+    )
+
+    local headerChecksum =
+        math.floor(xxh32(descriptor) / 256) % 256
+
+    local output = {
+        MAGIC,
+        descriptor,
+        string.char(headerChecksum)
+    }
+
+    for position = 1, #data, BLOCK_SIZE do
+        local block = data:sub(
+            position,
+            math.min(position + BLOCK_SIZE - 1, #data)
+        )
+
+        local compressed = compressBlock(block)
+
+        if #compressed >= #block then
+            output[#output + 1] =
+                writeU32(#block + 2147483648)
+
+            output[#output + 1] = block
+        else
+            output[#output + 1] =
+                writeU32(#compressed)
+
+            output[#output + 1] = compressed
+        end
+    end
+
+    output[#output + 1] = writeU32(0)
+
+    return table.concat(output)
+end
+
+kernel.compressLZ4Frame = lz4FrameCompress
+kernel.syscalls["compressLZ4"] = lz4FrameCompress
 
 ifs.writeAllText("/boot/fstab", fstab)
 kernel.saveLog()

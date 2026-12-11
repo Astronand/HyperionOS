@@ -1,3 +1,4 @@
+--:Minify:--!lz4
 local init
 do
   local component_invoke = component.invoke

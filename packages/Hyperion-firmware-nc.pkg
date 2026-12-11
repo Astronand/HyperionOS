@@ -7,6 +7,12 @@
     ],
     "dependencies": [],
     "version": "1.0.0",
-    "hash": "41a9508e3560b5e5ed55bba140185aad",
-    "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Hyperion-firmware-nc.tar.gz"
+    "tarball": "http://localhost:8000/packages/raw/Hyperion-firmware-nc.tar",
+    "tarball_hash": "cc4319f59784503b59cd67e0c0d3b115",
+    "gz": "http://localhost:8000/packages/raw/Hyperion-firmware-nc.tar.gz",
+    "gz_hash": "82cdadb5c0868df59a19a404df5b5b64",
+    "zstd": "http://localhost:8000/packages/raw/Hyperion-firmware-nc.tar.zst",
+    "zstd_hash": "ef4b2a8224be1903c62ab0156949f97f",
+    "lz4": "http://localhost:8000/packages/raw/Hyperion-firmware-nc.tar.lz4",
+    "lz4_hash": "bf42303aed3e88497c9768e8fea53651"
 }

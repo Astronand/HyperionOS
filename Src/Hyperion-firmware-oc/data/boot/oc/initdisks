@@ -1,4 +1,4 @@
-
+--:Minify:--!lz4
 local args = {...}
 local apis = args[1]
 local bootdrive = args[2]

@@ -1,8 +1,13 @@
 --:Minify:--
 local spm = function(...)
-    if syscall.geteuid()~=0 then print("Permission denied") return end
+    if syscall.geteuid() ~= 0 then
+        print("Permission denied")
+        return
+    end
+
     local inpArgs = { ... }
-    local args    = {}
+    local args = {}
+
     local cloptions = {
         S = false,
         y = false,
@@ -17,6 +22,7 @@ local spm = function(...)
         e = false,
         t = false,
         s = false,
+
         sysroot = "",
         init = false,
         help = false,
@@ -24,25 +30,38 @@ local spm = function(...)
         clean = false
     }
 
-    local i = 1
-    local fs = require("fs")
-    local http = require("http")
-    local json = require("json")
-    local tar = require("tar")
-    local minify = require("minify")
-    local deflate = require("deflate")
-    local bit32 = require("bit32")
-    local httpcache = {}
+    local longOptions = {
+        sync = "S",
+        query = "Q",
+        remove = "R",
 
-    local function get(url)
-        if httpcache[url] then return httpcache[url] end
-        local ret = http.get(url)
-        httpcache[url] = ret
-        return ret
-    end
+        refresh = "y",
+        upgrade = "u",
+        required = "r",
+        source = "s",
+
+        info = "i",
+        list = "l",
+        owns = "o",
+        explicit = "e",
+        orphans = "t",
+
+        help = "help",
+        init = "init",
+        sysroot = "sysroot",
+        overwrite = "overwrite",
+        clean = "clean"
+    }
+
+    local i = 1
 
     while i <= #inpArgs do
         local v = inpArgs[i]
+
+        if type(v) ~= "string" then
+            print("spm: invalid argument")
+            return
+        end
 
         if v:sub(1, 2) == "--" then
             local opt, value = v:match("^%-%-(.-)=(.*)$")
@@ -51,14 +70,21 @@ local spm = function(...)
                 opt = v:sub(3)
             end
 
-            if cloptions[opt] == nil then
-                print("spm: unrecognized option '" .. v .. "'.")
+            local key = longOptions[opt]
+
+            if not key then
+                print("spm: unrecognized option '--" .. opt .. "'.")
                 print("try 'spm --help' for more information.")
                 return
             end
 
-            if type(cloptions[opt]) == "boolean" then
-                cloptions[opt] = true
+            if type(cloptions[key]) == "boolean" then
+                if value ~= nil then
+                    print("spm: option '--" .. opt .. "' does not take an argument.")
+                    return
+                end
+
+                cloptions[key] = true
             else
                 if value == nil then
                     i = i + 1
@@ -70,9 +96,8 @@ local spm = function(...)
                     return
                 end
 
-                cloptions[opt] = value
+                cloptions[key] = value
             end
-
         elseif v:sub(1, 1) == "-" then
             for j = 2, #v do
                 local opt = v:sub(j, j)
@@ -84,21 +109,18 @@ local spm = function(...)
                 end
 
                 if type(cloptions[opt]) ~= "boolean" then
-                    print("spm: option '-" .. opt .. "' requires the long form '--" .. opt .. "=value'.")
+                    print("spm: option '-" .. opt .. "' requires '--" .. opt .. "=value'.")
                     return
                 end
 
                 cloptions[opt] = true
             end
-
         else
-            table.insert(args, v)
+            args[#args + 1] = v
         end
 
         i = i + 1
     end
----@diagnostic disable-next-line: cast-local-type
-    i=nil
 
     if cloptions.help or cloptions.h then
         if cloptions.S then
@@ -108,17 +130,21 @@ local spm = function(...)
             print("  spm -S [options] <packages>")
             print("")
             print("Options:")
-            print("  -y      Refresh package databases")
-            print("  -u      Upgrade installed packages")
-            print("  -i      Show remote package information")
-            print("  -s      Download source")
+            print("  -y, --refresh    Refresh package databases")
+            print("  -u, --upgrade    Upgrade installed packages")
+            print("  -i, --info       Show remote package information")
+            print("  -s, --source     Download source without minifying")
+            print("  -r, --required   Skip optional dependencies")
+            print("      --overwrite  Overwrite modified files")
+            print("      --clean      Force reinstallation")
             print("")
             print("Examples:")
             print("  spm -Sy")
             print("  spm -S package")
             print("  spm -Syu")
+            print("  spm -Sr package")
+            print("  spm -S --required package")
             return
-
         elseif cloptions.Q then
             print("spm -Q - Query Package Database")
             print("")
@@ -126,11 +152,11 @@ local spm = function(...)
             print("  spm -Q [options] [package]")
             print("")
             print("Options:")
-            print("  -i      Show installed package information")
-            print("  -l      List files owned by a package")
-            print("  -o      Find which package owns a file")
-            print("  -e      List explicitly installed packages")
-            print("  -t      List orphan packages")
+            print("  -i, --info       Show installed package information")
+            print("  -l, --list       List files owned by a package")
+            print("  -o, --owns       Find which package owns a file")
+            print("  -e, --explicit   List explicitly installed packages")
+            print("  -t, --orphans    List orphan packages")
             print("")
             print("Examples:")
             print("  spm -Q")
@@ -138,7 +164,6 @@ local spm = function(...)
             print("  spm -Ql lua")
             print("  spm -Qo /bin/lua")
             return
-
         elseif cloptions.R then
             print("spm -R - Remove Packages")
             print("")
@@ -150,7 +175,6 @@ local spm = function(...)
             print("Example:")
             print("  spm -R package")
             return
-
         else
             print("spm - HyperionOS Package Manager")
             print("")
@@ -158,14 +182,38 @@ local spm = function(...)
             print("  spm <operation> [options] [targets]")
             print("")
             print("Operations:")
-            print("  -S        Synchronize packages")
-            print("  -Q        Query package database")
-            print("  -R        Remove packages")
+            print("  -S, --sync       Synchronize packages")
+            print("  -Q, --query      Query package database")
+            print("  -R, --remove     Remove packages")
             print("")
             print("General Options:")
-            print("  -h, --help        Show help")
-            print("      --init        Initialize spm")
-            print("      --sysroot DIR Operate on alternate root")
+            print("  -h, --help       Show help")
+            print("      --init       Initialize spm")
+            print("      --sysroot    Operate on alternate root")
+            print("      --overwrite  Overwrite modified files")
+            print("      --clean      Force package reinstallation")
+            print("")
+            print("Sync Options:")
+            print("  -y, --refresh    Refresh repositories")
+            print("  -u, --upgrade    Upgrade installed packages")
+            print("  -r, --required   Skip optional dependencies")
+            print("  -s, --source     Download source without minifying")
+            print("")
+            print("Query Options:")
+            print("  -i, --info       Show package information")
+            print("  -l, --list       List package files")
+            print("  -o, --owns       Find package owning a file")
+            print("  -e, --explicit   List explicitly installed packages")
+            print("  -t, --orphans    List orphan packages")
+            print("")
+            print("Examples:")
+            print("  spm -Sy")
+            print("  spm -Syu")
+            print("  spm -Sr package")
+            print("  spm -S --required package")
+            print("  spm --sync --refresh")
+            print("  spm -Q --info package")
+            print("  spm -R package")
             print("")
             print("For operation-specific help:")
             print("  spm -Sh")
@@ -175,7 +223,43 @@ local spm = function(...)
         end
     end
 
-    if cloptions.sysroot=="" then
+    local modules = {}
+
+    local function requireModule(name)
+        if modules[name] == nil then
+            modules[name] = require(name)
+        end
+
+        return modules[name]
+    end
+
+    local function getFS()
+        return requireModule("fs")
+    end
+
+    local function getJSON()
+        return requireModule("json")
+    end
+
+    local function getHTTP()
+        return requireModule("http")
+    end
+
+    local function getTar()
+        return requireModule("tar")
+    end
+
+    local function getMinify()
+        return requireModule("minify")
+    end
+
+    local function getBit32()
+        return requireModule("bit32")
+    end
+
+    local fs = getFS()
+
+    if cloptions.sysroot == "" then
         syscall.chdir("/")
     else
         syscall.chdir(cloptions.sysroot)
@@ -184,64 +268,138 @@ local spm = function(...)
     if cloptions.init then
         fs.mkdir("var/spm/cache/")
         fs.mkdir("var/spm/db/")
-        fs.writeAllText("var/spm/db/repos.list","")
+        fs.writeAllText("var/spm/db/repos.list", "")
         fs.mkdir("var/spm/db/installed/")
         fs.mkdir("etc/spm/")
-        fs.writeAllText("etc/spm/sources.list","https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/spm.json\nhttp://localhost:8000/spm.json")
+
+        fs.writeAllText(
+            "etc/spm/sources.list",
+            "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/spm.json\n" ..
+            "http://localhost:8000/spm.json"
+        )
     end
 
     if not fs.exists("var/spm/") or not fs.exists("etc/spm/") then
-        print("spm not initialized run \"spm --init\"")
+        print('spm not initialized run "spm --init"')
         return
     end
+
     local log = fs.open("var/log/spm.log", "w")
 
     local function w(...)
-        local args = {...}
-        local output = ""
-        for i = 1, #args do output = output .. tostring(args[i]) .. "\t" end
-        output = output:sub(1, -2)
-        syscall.write(1, output.."\n")
-        log.write(output.."\n")
-        log.flush()
+        local values = { ... }
+        local output = {}
+
+        for j = 1, #values do
+            output[#output + 1] = tostring(values[j])
+        end
+
+        local str = table.concat(output, "\t")
+
+        syscall.write(1, str .. "\n")
+
+        if log then
+            log.write(str .. "\n")
+            log.flush()
+        end
     end
 
-    local repodb = string.split(fs.readAllText("var/spm/db/repos.list"), "\n")
-    local sourcelist = string.split(fs.readAllText("etc/spm/sources.list"), "\n")
+    local json = getJSON()
+
+    local repodb = string.split(
+        fs.readAllText("var/spm/db/repos.list"),
+        "\n"
+    )
+
+    local sourcelist = string.split(
+        fs.readAllText("etc/spm/sources.list"),
+        "\n"
+    )
+
     local pkgdblist = fs.list("var/spm/db/installed/")
     local pkgdb = {}
 
-    for _,v in ipairs(pkgdblist) do
-        local file = fs.readAllText("var/spm/db/installed/"..v)
-        pkgdb[v] = json.decode(file)
+    for _, v in ipairs(pkgdblist) do
+        if v ~= "" then
+            local file = fs.readAllText("var/spm/db/installed/" .. v)
+
+            if file then
+                local ok, data = pcall(json.decode, file)
+
+                if ok and data then
+                    pkgdb[v] = data
+                end
+            end
+        end
     end
 
     local function printpkgs(list)
-        local colWidth=0
-        local sizeX, sizeY = syscall.devctl(1, "size")
-        for _, v in ipairs(list) do
-            if #v + 2 > colWidth then colWidth = #v + 2 end
-        end
-        local numCols = math.max(1, math.floor(sizeX / colWidth))
+        local colWidth = 0
+        local sizeX = syscall.devctl(1, "size")
 
-        for i, v in ipairs(list) do
-            printInline(v.id)
-            printInline((" "):rep(colWidth - #v))
-            if i % numCols == 0 then print("") end
+        for _, v in ipairs(list) do
+            local name = tostring(v.id or v)
+
+            if #name + 2 > colWidth then
+                colWidth = #name + 2
+            end
         end
-        if #list % numCols ~= 0 then print("") end
+
+        colWidth = math.max(1, colWidth)
+
+        local numCols = math.max(
+            1,
+            math.floor(sizeX / colWidth)
+        )
+
+        for j, v in ipairs(list) do
+            local name = tostring(v.id or v)
+
+            printInline(name)
+            printInline((" "):rep(math.max(1, colWidth - #name)))
+
+            if j % numCols == 0 then
+                print("")
+            end
+        end
+
+        if #list % numCols ~= 0 then
+            print("")
+        end
+    end
+
+    local httpcache = {}
+
+    local function get(url)
+        if httpcache[url] ~= nil then
+            return httpcache[url]
+        end
+
+        local http = getHTTP()
+        local ret = http.get(url)
+
+        httpcache[url] = ret
+
+        return ret
     end
 
     local function checkRepo(repo)
         local resp = get(repo)
-        if not resp then return false end
+
+        if not resp then
+            return false
+        end
+
         if resp.code ~= 200 then
             return false
         end
-        local ok, repojson = pcall(json.decode,resp.body)
-        if not repojson or not ok then
+
+        local ok, repojson = pcall(json.decode, resp.body)
+
+        if not ok or not repojson then
             return false
         end
+
         return true, repojson
     end
 
@@ -259,11 +417,12 @@ local spm = function(...)
             if not visited[url] then
                 visited[url] = true
 
-                print("GET:"..tostring(head-1).." "..url)
+                print("GET:" .. tostring(head - 1) .. " " .. url)
 
                 local ok, repo = checkRepo(url)
+
                 if ok then
-                    table.insert(repos, url)
+                    repos[#repos + 1] = url
 
                     if repo.refs then
                         for _, ref in ipairs(repo.refs) do
@@ -281,107 +440,166 @@ local spm = function(...)
 
     local function getPkg(name)
         for _, url in ipairs(repodb) do
-            local ok, repo = checkRepo(url)
-            if not ok then
-                w("Failed to contact repository:")
-                w(url)
-                w("Consider running 'spm -Sy' to remove broken repositories.")
-            else
-                if repo.packages then
-                    if repo.packages[name] then
-                        local pkgurl = repo.packages[name]
-                        local resp = get(pkgurl)
-                        if not resp then
-                            w("Repository: "..url)
-                            w("Has broken package: "..name)
+            if url ~= "" then
+                local ok, repo = checkRepo(url)
+
+                if not ok then
+                    w("Failed to contact repository:")
+                    w(url)
+                    w("Consider running 'spm -Sy' to refresh repositories.")
+                elseif repo.packages and repo.packages[name] then
+                    local pkgurl = repo.packages[name]
+                    local resp = get(pkgurl)
+
+                    if not resp or resp.code ~= 200 then
+                        w("Repository: " .. url)
+                        w("Has broken package: " .. name)
+                        w("Ignoring")
+                    else
+                        local valid, pkgjson = pcall(json.decode, resp.body)
+
+                        if not valid or not pkgjson then
+                            w("Repository: " .. url)
+                            w("Has broken package: " .. name)
                             w("Ignoring")
                         else
-                            if resp.code ~= 200 then
-                                w("Repository: "..url)
-                                w("Has broken package: "..name)
-                                w("Ignoring")
-                            else
-                                local pkgjson = json.decode(resp.body)
-                                if not pkgjson then
-                                    w("Repository: "..url)
-                                    w("Has broken package: "..name)
-                                    w("Ignoring")
-                                else
-                                    return {
-                                        url=pkgurl,
-                                        tar=pkgjson.tarball,
-                                        hash=pkgjson.hash,
-                                        id=pkgjson.id,
-                                        deps=pkgjson.dependencies,
-                                        desc=pkgjson.description,
-                                        auth=pkgjson.authors,
-                                        ver=pkgjson.version
-                                    }
-                                end
-                            end
+                            return {
+                                url = pkgurl,
+                                tarball = pkgjson.tarball
+                                    or pkgjson.raw_tarball
+                                    or pkgjson.tarball_raw
+                                    or pkgjson.uncompressed_tarball,
+
+                                tarball_hash = pkgjson.tarball_hash
+                                    or pkgjson.hash,
+
+                                gz = pkgjson.gz,
+                                gz_hash = pkgjson.gz_hash,
+
+                                zstd = pkgjson.zstd,
+                                zstd_hash = pkgjson.zstd_hash,
+
+                                lz4 = pkgjson.lz4,
+                                lz4_hash = pkgjson.lz4_hash,
+
+                                formats = pkgjson.formats or {},
+
+                                id = pkgjson.id or name,
+                                deps = pkgjson.dependencies or {},
+                                desc = pkgjson.description,
+                                auth = pkgjson.authors,
+                                ver = pkgjson.version
+                            }
                         end
                     end
                 end
             end
         end
-        return false, "target not found: "..name
+
+        return false, "target not found: " .. name
     end
 
     local function flatten(t)
-        local ret={}
-        for _,v in ipairs(t.content) do
+        local ret = {}
+
+        for _, v in ipairs(t.content or {}) do
             if v.type == "dir" then
-                local f=flatten(v)
-                for i,c in pairs(f) do
-                    ret[i]=c
+                local f = flatten(v)
+
+                for i, c in pairs(f) do
+                    ret[i] = c
                 end
             elseif v.type == "file" then
-                ret[v.name]=v.content
+                ret[v.name] = v.content
             end
         end
+
         return ret
     end
 
     local function ptar(t, pkg)
-        t=t.content[1]
-        if t.name~=pkg.id then w("Tar contains "..t.name.." not "..pkg.id) return false end
-        local ret={}
-        for i=1, #t.content do
-            if t.content[i].name == "data" then
-                local data=flatten(t.content[i])
-                local new={}
-                for p,v in pairs(data) do
-                    new[p:sub(#pkg.id+7)]=v
+        t = t.content[1]
+
+        if not t or t.name ~= pkg.id then
+            w("Tar contains " .. tostring(t and t.name) .. " not " .. pkg.id)
+            return false
+        end
+
+        local ret = {}
+
+        for j = 1, #t.content do
+            local entry = t.content[j]
+
+            if entry.name == "data" then
+                local data = flatten(entry)
+                local new = {}
+
+                for p, v in pairs(data) do
+                    new[p:sub(#pkg.id + 7)] = v
                 end
-                ret.data=new
-            elseif t.content[i].name == "control" then
-                local data=flatten(t.content[i])
-                local new={}
-                for p,v in pairs(data) do
-                    new[p:sub(#pkg.id+10)]=v
+
+                ret.data = new
+            elseif entry.name == "control" then
+                local data = flatten(entry)
+                local new = {}
+
+                for p, v in pairs(data) do
+                    new[p:sub(#pkg.id + 10)] = v
                 end
-                ret.control=new
+
+                ret.control = new
             end
         end
+
         return ret
     end
 
     local function mini(tabl)
-        local ret={}
-        for i,v in pairs(tabl) do
-            if v:sub(1,12)=="--:Minify:--" then
-                local ok, code = pcall(minify.minify,v)
-                if not ok then w("Failed to minify "..i..":\n"..code) ret[i]=v
-                else ret[i]=code end
+        local ret = {}
+        local minifier
+
+        for i, v in pairs(tabl) do
+            local header = v:match("^([^\n]*)") or ""
+
+            if header:sub(1, 12) == "--:Minify:--" then
+                if not minifier then
+                    minifier = getMinify()
+                end
+
+                local ok, code = pcall(minifier.minify, v)
+
+                if not ok then
+                    w("Failed to minify " .. i .. ":\n" .. tostring(code))
+                    ret[i] = v
+                else
+                    ret[i] = code
+                end
             else
-                ret[i]=v
+                ret[i] = v
+            end
+
+            -- Compression
+            if header ~= "--:Minify:--!lz4" then
+
+                local ok, compressed = pcall(syscall.compressLZ4, ret[i])
+
+                if ok and compressed then
+                    ret[i] = compressed
+                elseif not ok then
+                    w("Failed to LZ4 compress " .. i .. ":\n" .. tostring(compressed))
+                end
             end
         end
+
         return ret
     end
 
+    local bit
+
     local function md5(msg)
-        local bit = bit32
+        if not bit then
+            bit = getBit32()
+        end
 
         local function rol(x, n)
             return bit.lrotate(x, n)
@@ -419,7 +637,6 @@ local spm = function(...)
             )
         end
 
-        -- MD5 padding
         local bitlen = #msg * 8
 
         msg = msg .. "\128"
@@ -428,7 +645,6 @@ local spm = function(...)
             msg = msg .. "\0"
         end
 
-        -- Append 64-bit little-endian length
         local lo = bitlen % 0x100000000
         local hi = math.floor(bitlen / 0x100000000)
 
@@ -440,10 +656,10 @@ local spm = function(...)
         local d0 = 0x10325476
 
         local S = {
-            7,12,17,22, 7,12,17,22, 7,12,17,22, 7,12,17,22,
-            5, 9,14,20, 5, 9,14,20, 5, 9,14,20, 5, 9,14,20,
-            4,11,16,23, 4,11,16,23, 4,11,16,23, 4,11,16,23,
-            6,10,15,21, 6,10,15,21, 6,10,15,21, 6,10,15,21
+            7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
+            5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
+            4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
+            6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21
         }
 
         local K = {
@@ -468,8 +684,8 @@ local spm = function(...)
         for chunk = 1, #msg, 64 do
             local M = {}
 
-            for i = 0, 15 do
-                M[i] = u32le(msg, chunk + i * 4)
+            for j = 0, 15 do
+                M[j] = u32le(msg, chunk + j * 4)
             end
 
             local A = a0
@@ -477,33 +693,32 @@ local spm = function(...)
             local C = c0
             local D = d0
 
-            for i = 0, 63 do
+            for j = 0, 63 do
                 local f
                 local g
 
-                if i < 16 then
+                if j < 16 then
                     f = F(B, C, D)
-                    g = i
-                elseif i < 32 then
+                    g = j
+                elseif j < 32 then
                     f = G(B, C, D)
-                    g = (5 * i + 1) % 16
-                elseif i < 48 then
+                    g = (5 * j + 1) % 16
+                elseif j < 48 then
                     f = H(B, C, D)
-                    g = (3 * i + 5) % 16
+                    g = (3 * j + 5) % 16
                 else
                     f = I(B, C, D)
-                    g = (7 * i) % 16
+                    g = (7 * j) % 16
                 end
 
                 local tmp = D
                 D = C
                 C = B
 
-                local x = A + f + K[i + 1] + M[g]
+                local x = A + f + K[j + 1] + M[g]
                 x = x % 0x100000000
 
-                B = (B + rol(x, S[i + 1])) % 0x100000000
-
+                B = (B + rol(x, S[j + 1])) % 0x100000000
                 A = tmp
             end
 
@@ -520,244 +735,532 @@ local spm = function(...)
         end))
     end
 
-    if cloptions.S then
-        if cloptions.y then
-            w("Updating repositories...")
-            repodb={}
-            for _,v in ipairs(getRepos(sourcelist)) do
-                repodb[#repodb+1]=v
-            end
-            w("Writing new data...")
-            local str = ""
-            for _,v in ipairs(repodb) do
-                str=str..v.."\n"
-            end
-            fs.writeAllText("var/spm/db/repos.list", str)
+    local function normalizeFormat(format)
+        if format == "gz" then
+            return "gzip"
+        elseif format == "uncompressed" or format == "tar" then
+            return "raw"
         end
-        if cloptions.i then
-            -- info remote
+
+        return format
+    end
+
+    local function normalizeHash(hash)
+        if type(hash) ~= "string" then
+            return nil
         end
-        local needed = {}
-        local found = {}
-        for i,v in ipairs(args) do
-            local pkg, err = getPkg(v)
-            if not pkg then w(err) syscall.exit(1) end
-            needed[#needed+1] = pkg
-            found[v]=true
+
+        hash = hash:lower()
+        hash = hash:gsub("^md5:", "")
+
+        if not hash:match("^[0-9a-f]+$") or #hash ~= 32 then
+            return nil
         end
-        if cloptions.u then
-            for i,v in ipairs(table.keys(pkgdb)) do
-                local pkg, err = getPkg(v)
-                if pkg and not found[v] then
-                    needed[#needed+1] = pkg
-                    found[v]=true
+
+        return hash
+    end
+
+    local function getTarFormat(tar, pkg)
+        local ok, supported = pcall(tar.formats)
+
+        if not ok then
+            return nil, nil, nil,
+                "failed to query tar formats: " .. tostring(supported)
+        end
+
+        if type(supported) ~= "table" then
+            return nil, nil, nil,
+                "tar.formats() did not return a table"
+        end
+
+        local entries = {
+            raw = {
+                url = pkg.tarball,
+                hash = pkg.tarball_hash
+            },
+
+            gz = {
+                url = pkg.gz,
+                hash = pkg.gz_hash
+            },
+
+            zst = {
+                url = pkg.zstd,
+                hash = pkg.zstd_hash
+            },
+
+            lz4 = {
+                url = pkg.lz4,
+                hash = pkg.lz4_hash
+            }
+        }
+
+        local advertised = {}
+        local formats = pkg.formats or {}
+
+        if type(formats) == "table" then
+            for key, value in pairs(formats) do
+                local format
+
+                if type(key) == "number" then
+                    if type(value) == "string" then
+                        format = normalizeFormat(value)
+                    end
+                elseif value then
+                    format = normalizeFormat(key)
+                end
+
+                if format then
+                    advertised[format] = true
                 end
             end
         end
-        local head = 0
-        while head<#needed do
-            head=head+1
-            for i,v in ipairs(needed[head].deps) do
-                if not found[v] and not pkgdb[v] then
-                    local pkg, err = getPkg(v)
-                    if pkg then
-                        needed[#needed+1] = pkg
-                        found[v]=true
+
+        if next(advertised) == nil then
+            for format, entry in pairs(entries) do
+                if type(entry.url) == "string" then
+                    advertised[format] = true
+                end
+            end
+        end
+
+        local seen = {}
+
+        for _, rawFormat in ipairs(supported) do
+            local format = normalizeFormat(rawFormat)
+
+            if format and not seen[format] then
+                seen[format] = true
+
+                local entry = entries[format]
+
+                if entry
+                    and advertised[format]
+                    and type(entry.url) == "string"
+                    and entry.url ~= ""
+                then
+                    local hash = normalizeHash(entry.hash)
+
+                    if hash then
+                        return format, entry.url, hash
                     end
                 end
             end
         end
-        if #needed==0 then
+
+        return nil, nil, nil,
+            "no compatible tar format with a valid URL and MD5 hash"
+    end
+
+    if cloptions.S then
+        if cloptions.y then
+            w("Updating repositories...")
+
+            repodb = {}
+
+            for _, v in ipairs(getRepos(sourcelist)) do
+                repodb[#repodb + 1] = v
+            end
+
+            w("Writing new data...")
+
+            local str = ""
+
+            for _, v in ipairs(repodb) do
+                str = str .. v .. "\n"
+            end
+
+            fs.writeAllText("var/spm/db/repos.list", str)
+        end
+
+        if cloptions.i then
+        end
+
+        local needed = {}
+        local found = {}
+
+        for _, v in ipairs(args) do
+            if not found[v] then
+                local pkg, err = getPkg(v)
+
+                if not pkg then
+                    w(err)
+                    syscall.exit(1)
+                end
+
+                needed[#needed + 1] = pkg
+                found[v] = true
+            end
+        end
+
+        if cloptions.u then
+            for _, v in ipairs(table.keys(pkgdb)) do
+                local pkg = getPkg(v)
+
+                if pkg and not found[v] then
+                    needed[#needed + 1] = pkg
+                    found[v] = true
+                end
+            end
+        end
+
+        local head = 0
+
+        while head < #needed do
+            head = head + 1
+
+            local current = needed[head]
+
+            for _, dependency in ipairs(current.deps or {}) do
+                if type(dependency) ~= "string" then
+                    w("Invalid dependency in package " .. current.id)
+                    syscall.exit(1)
+                end
+
+                local optional = dependency:sub(1, 1) == "~"
+                local name = optional and dependency:sub(2) or dependency
+
+                if name == "" then
+                    w("Invalid empty dependency in package " .. current.id)
+                    syscall.exit(1)
+                end
+
+                if not (optional and cloptions.r) then
+                    if not found[name] and not pkgdb[name] then
+                        local pkg, err = getPkg(name)
+
+                        if pkg then
+                            needed[#needed + 1] = pkg
+                            found[name] = true
+                        elseif optional then
+                            w("Optional dependency unavailable: " .. name)
+                        else
+                            w("Missing required dependency: " .. name)
+                            w("Required by: " .. current.id)
+                            w(err or "")
+                            syscall.exit(1)
+                        end
+                    end
+                end
+            end
+        end
+
+        if #needed == 0 then
+            if log then log.close() end
             syscall.exit()
         end
+
+        local tar = getTar()
+        local selections = {}
+
+        for _, v in ipairs(needed) do
+            local format, tarball, expectedHash, err =
+                getTarFormat(tar, v)
+
+            if not format or not tarball or not expectedHash then
+                w("Package " .. v.id .. ": " .. tostring(err))
+                syscall.exit(1)
+            end
+
+            selections[v.id] = {
+                format = format,
+                url = tarball,
+                hash = expectedHash
+            }
+        end
+
         w("")
-        w("Packages("..tostring(#needed).."):")
+        w("Packages(" .. tostring(#needed) .. "):")
+
         printpkgs(needed)
+
         w("")
+
         while true do
             local text = userinput(0, "Proceed with download [Y/n]", nil, 1)
-            if text=="" then
+
+            if text == "" or text:lower() == "y" then
                 break
-            elseif text:lower()=="y" then
-                break
-            elseif text:lower()=="n" then
+            elseif text:lower() == "n" then
+                if log then log.close() end
                 syscall.exit()
             end
         end
 
         local files = {}
-        for _,v in ipairs(needed) do
-            if (not pkgdb[v.id]) or pkgdb[v.id].hash~=v.hash or cloptions.clean then
-                w("Downloading "..v.id)
-                local resp = get(v.tar)
+
+        for _, v in ipairs(needed) do
+            local selection = selections[v.id]
+            local installed = pkgdb[v.id]
+
+            if not installed
+                or installed.hash ~= selection.hash
+                or cloptions.clean
+            then
+                w("Downloading " .. v.id)
+                w("Using tar format: " .. selection.format)
+
+                local resp = get(selection.url)
+
                 if not resp then
-                    w("Package "..v.id.." failed GET")
-                    syscall.exit()
+                    w("Package " .. v.id .. " failed GET")
+                    syscall.exit(1)
                 end
+
                 if resp.code ~= 200 then
-                    w("Package "..v.id.." returned code "..tostring(resp.code))
-                    syscall.exit()
+                    w("Package " .. v.id .. " returned code " .. tostring(resp.code))
+                    syscall.exit(1)
                 end
-                local ok, repotar = pcall(tar.unpack, resp.body)
+
+                if type(resp.body) ~= "string" then
+                    w("Package " .. v.id .. " returned an invalid response body")
+                    syscall.exit(1)
+                end
+
+                local actualHash = md5(resp.body)
+
+                if actualHash ~= selection.hash then
+                    w("Package " .. v.id .. " failed MD5 verification")
+                    w("Expected: " .. selection.hash)
+                    w("Received: " .. actualHash)
+                    syscall.exit(1)
+                end
+
+                w("MD5 verification passed")
+
+                local ok, repotar = xpcall(
+                    tar.unpack,
+                    debug.traceback,
+                    resp.body,
+                    selection.format
+                )
+
                 if not ok or not repotar then
-                    w("Package "..v.id.." failed tar parsing")
-                    syscall.exit()
+                    w("Package " .. v.id .. " failed tar parsing")
+                    if not ok then
+                        print("ERR:")
+                        w(tostring(repotar))
+                    end
+                    syscall.exit(1)
                 end
-                local f=ptar(repotar, v)
-                if not f then syscall.exit() end
+
+                local f = ptar(repotar, v)
+
+                if not f then
+                    syscall.exit(1)
+                end
+
                 if f.data then
                     if not cloptions.s then
-                        f.data=mini(f.data)
+                        f.data = mini(f.data)
                     end
-                else f.data={}
-                end
-                f.hash=v.hash
-                files[v.id]=f
-            else
-                w("Package "..v.id.." hash already installed")
-            end
-        end
-        w("Checking for conflicts...")
-        local seen={}
-        for i,v in pairs(files) do
-            for f,c in pairs(v.data) do
-                if seen[f] then
-                    w(i.." and "..seen[f].." have conflicting file "..f)
-                    v.data[f]=nil
                 else
-                    seen[f]=i
+                    f.data = {}
+                end
+
+                f.hash = actualHash
+                files[v.id] = f
+            else
+                w("Package " .. v.id .. " hash already installed")
+            end
+        end
+
+        if next(files) == nil then
+            w("All packages are already up to date")
+            if log then log.close() end
+            syscall.exit()
+        end
+
+        w("Checking for conflicts...")
+
+        local seen = {}
+
+        for i, v in pairs(files) do
+            for f in pairs(v.data) do
+                if seen[f] then
+                    w(i .. " and " .. seen[f] .. " have conflicting file " .. f)
+                    v.data[f] = nil
+                else
+                    seen[f] = i
                 end
             end
         end
-        seen=nil
+
+        seen = nil
+
         w("Checking for modified files...")
-        local block={}
+
+        local block = {}
+
         for i, v in pairs(files) do
             if pkgdb[i] then
                 if not cloptions.overwrite then
-                    for f,h in pairs(v.data) do
+                    for f in pairs(v.data) do
                         if fs.exists(f) then
-                            if pkgdb[i].files[f]~=md5(fs.readAllText(f)) then
-                                w(f.." was modified on disk, specify --overwrite to overwrite")
-                                block[f]=true
+                            if not pkgdb[i].files
+                                or pkgdb[i].files[f] ~= md5(fs.readAllText(f))
+                            then
+                                w(f .. " was modified on disk, specify --overwrite to overwrite")
+                                block[f] = true
                             end
                         end
                     end
                 end
             else
                 if not cloptions.overwrite then
-                    for f,h in pairs(v.data) do
+                    for f in pairs(v.data) do
                         if fs.exists(f) then
-                            w(f.." already exists, specify --overwrite to overwrite or remove the file")
-                            syscall.exit()
+                            w(f .. " already exists, specify --overwrite to overwrite or remove the file")
+                            syscall.exit(1)
                         end
                     end
                 end
             end
         end
+
         w("Adding delete calls...")
-        local delete={}
-        for i,v in pairs(files) do
+
+        local delete = {}
+
+        for i, v in pairs(files) do
             if pkgdb[i] then
-                for f,c in pairs(pkgdb[i].files) do
+                for f, c in pairs(pkgdb[i].files or {}) do
                     if not v.data[f] then
                         if fs.exists(f) then
-                            if c~=md5(fs.readAllText(f)) then
-                                w(f.." was modified on disk, specify --overwrite to overwrite")
+                            if c ~= md5(fs.readAllText(f)) then
+                                w(f .. " was modified on disk, specify --overwrite to overwrite")
                             else
-                                delete[f]=true
+                                delete[f] = true
                             end
                         end
                     end
                 end
             end
         end
-        w("Calculating useage...")
-        local net=0
-        for i,v in pairs(files) do
-            for f,c in pairs(v.data) do
+
+        w("Calculating usage...")
+
+        local net = 0
+
+        for _, v in pairs(files) do
+            for f, c in pairs(v.data) do
                 if not block[f] then
-                    net=net+#c
+                    net = net + #c
                 end
             end
-            for f,c in pairs(delete) do
-                net=net-#fs.readAllText(f)
+        end
+
+        for f in pairs(delete) do
+            if fs.exists(f) then
+                net = net - #fs.readAllText(f)
             end
         end
+
         w("")
-        w("Net Upgrade Size: "..tostring(net))
+        w("Net Upgrade Size: " .. tostring(net))
         w("")
+
         while true do
             local text = userinput(0, "Proceed with Installation [Y/n]", nil, 1)
-            if text=="" then
+
+            if text == "" or text:lower() == "y" then
                 break
-            elseif text:lower()=="y" then
-                break
-            elseif text:lower()=="n" then
+            elseif text:lower() == "n" then
+                if log then log.close() end
                 syscall.exit()
             end
         end
+
         w("Writing files...")
-        for i,v in pairs(files) do
-            w("Writing package "..i)
-            for f,c in pairs(v.data) do
+
+        for i, v in pairs(files) do
+            w("Writing package " .. i)
+
+            for f, c in pairs(v.data) do
                 if not block[f] then
-                    fs.writeAllText(f,c)
+                    fs.writeAllText(f, c)
                 end
             end
         end
-        w("Proccessing control files...")
-        for i,v in pairs(files) do
+
+        w("Processing control files...")
+
+        for i, v in pairs(files) do
             if v.control then
-                for f,c in pairs(v.control) do
-                    if f=="symlinks.json" then
-                        local symlinks=json.decode(c)
-                        for src,dest in pairs(symlinks) do
-                            if src:sub(1,1)=="/" then src=src:sub(2) end
-                            if dest:sub(1,1)=="/" then dest=dest:sub(2) end
+                for f, c in pairs(v.control) do
+                    if f == "symlinks.json" then
+                        local symlinks = json.decode(c)
+
+                        for src, dest in pairs(symlinks) do
+                            if src:sub(1, 1) == "/" then
+                                src = src:sub(2)
+                            end
+
+                            if dest:sub(1, 1) == "/" then
+                                dest = dest:sub(2)
+                            end
+
                             if syscall.exists(src) then
-                                if syscall.type(src)~="symlink" then
+                                if syscall.type(src) ~= "symlink" then
                                     if not v.data[src] then
-                                        w("Failed to create symlink "..src)
+                                        w("Failed to create symlink " .. src)
                                     end
                                 else
                                     syscall.remove(src)
                                 end
                             end
-                            w(src.." -> "..dest)
+
+                            w(src .. " -> " .. dest)
+
                             syscall.symlink(dest, src)
                         end
-                    elseif f=="setup.lua" then
+                    elseif f == "setup.lua" then
                         local func, err = load(c, "setupscript", "t", _G)
+
                         if not func then
-                            w("Failed to load setup script for package "..i)
+                            w("Failed to load setup script for package " .. i .. ": " .. tostring(err))
                         else
                             local ok, err = xpcall(func, debug.traceback)
-                            if not ok then w("Setup script for package "..i.." exited with error: "..err) end
+
+                            if not ok then
+                                w("Setup script for package " .. i .. " exited with error: " .. tostring(err))
+                            end
                         end
                     end
                 end
             end
         end
-        w("Updatating db...")
-        for i,v in pairs(files) do
-            local content={}
-            content.files={}
-            for f,c in pairs(v.data) do
-                content.files[f]=md5(c)
+
+        w("Updating database...")
+
+        for i, v in pairs(files) do
+            local content = {}
+
+            content.files = {}
+
+            for f, c in pairs(v.data) do
+                content.files[f] = md5(c)
             end
-            content.hash=v.hash
-            content.symlinks={}
+
+            content.hash = v.hash
+            content.symlinks = {}
+
             if v.control and v.control["symlinks.json"] then
-                content.symlinks=json.decode(v.control["symlinks.json"])
+                content.symlinks = json.decode(v.control["symlinks.json"])
             end
-            fs.writeAllText("var/spm/db/installed/"..i, json.encode(content))
+
+            fs.writeAllText(
+                "var/spm/db/installed/" .. i,
+                json.encode(content)
+            )
         end
+
         w("Install complete")
-        log.close()
+
+        if log then log.close() end
 
     elseif cloptions.R then
-        -- remove tree
+
     elseif cloptions.Q then
         if cloptions.l then
             -- list installed files
@@ -772,7 +1275,9 @@ local spm = function(...)
         end
     end
 end
-local ok,err = xpcall(spm, debug.traceback, ...)
+
+local ok, err = xpcall(spm, debug.traceback, ...)
+
 if not ok then
     print("Fatal error in spm:")
     print(err)

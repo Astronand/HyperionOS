@@ -4,6 +4,12 @@
     "authors": [],
     "dependencies": [],
     "version": "0.0.0",
-    "hash": "fb1f2a96e5c2a4e43f3a14035361a186",
-    "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/fonts.tar.gz"
+    "tarball": "http://localhost:8000/packages/raw/fonts.tar",
+    "tarball_hash": "039c081ae133006548187c3b04ffdcbe",
+    "gz": "http://localhost:8000/packages/raw/fonts.tar.gz",
+    "gz_hash": "d6540813ee6f2cec6436efc13295fb83",
+    "zstd": "http://localhost:8000/packages/raw/fonts.tar.zst",
+    "zstd_hash": "a62116928408f4dfd2dd835acd0d7cb2",
+    "lz4": "http://localhost:8000/packages/raw/fonts.tar.lz4",
+    "lz4_hash": "ab4b0f35d8621d32685e284f692a52b5"
 }

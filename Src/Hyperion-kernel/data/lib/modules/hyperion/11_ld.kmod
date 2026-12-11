@@ -8,14 +8,40 @@ kernel.searchpaths = {
 kernel.reqcache = cache
 
 local function wrap(lib)
-    return setmetatable({},{__index=lib,__newindex=function()error("Table is read-only")end,__usermeta=false,__call=function(s,...) return lib.new(...) end})
+    return setmetatable({}, {
+        __index = lib,
+
+        __newindex = function()
+            error("Table is read-only")
+        end,
+
+        __pairs = function()
+            return pairs(lib)
+        end,
+
+        __ipairs = function()
+            return ipairs(lib)
+        end,
+
+        __usermeta = false,
+
+        __call = function(s, ...)
+            return lib.new(...)
+        end
+    })
+end
+
+local function modulepath(module)
+    return module:gsub("%.([^%.]+)$", "/%1")
 end
 
 local function require(module, ...)
     if cache[module] then return wrap(cache[module].ret) end
     local args = {...}
     for _, path in ipairs(kernel.searchpaths) do
-        local filepath = path:gsub("?", module)
+        local filepath = path:gsub("?", function()
+            return modulepath(module)
+        end)
         if kernel.vfs.exists(filepath) then
             if kernel.vfs.type(filepath) == "directory" then
                 filepath = filepath .. "/init.lua"

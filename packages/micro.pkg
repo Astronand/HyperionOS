@@ -7,6 +7,12 @@
     ],
     "dependencies": [],
     "version": "1.0.0",
-    "hash": "ce6d48b033c66416118bb66d1d2a4c58",
-    "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/micro.tar.gz"
+    "tarball": "http://localhost:8000/packages/raw/micro.tar",
+    "tarball_hash": "0fba6659b4cc6bbcf28a5fc30bab87f5",
+    "gz": "http://localhost:8000/packages/raw/micro.tar.gz",
+    "gz_hash": "e6104030580c7535a4cfc7b2c78a66a5",
+    "zstd": "http://localhost:8000/packages/raw/micro.tar.zst",
+    "zstd_hash": "7db7553e2fd1941e8e692067da7e7a5f",
+    "lz4": "http://localhost:8000/packages/raw/micro.tar.lz4",
+    "lz4_hash": "345b316753b80fac746df9f0596b18d3"
 }

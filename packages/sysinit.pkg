@@ -7,6 +7,12 @@
     ],
     "dependencies": [],
     "version": "1.1.0",
-    "hash": "61dd459f48f7f8fabb6b649331d87886",
-    "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/sysinit.tar.gz"
+    "tarball": "http://localhost:8000/packages/raw/sysinit.tar",
+    "tarball_hash": "70822fb4ba4513aa360f8f1b5dc9d4a5",
+    "gz": "http://localhost:8000/packages/raw/sysinit.tar.gz",
+    "gz_hash": "55973ada759b94b39653bce851295887",
+    "zstd": "http://localhost:8000/packages/raw/sysinit.tar.zst",
+    "zstd_hash": "4179488ef805a7be43b78676bc7d9329",
+    "lz4": "http://localhost:8000/packages/raw/sysinit.tar.lz4",
+    "lz4_hash": "3ca1c65c2041924b505c6392b98a0ea7"
 }

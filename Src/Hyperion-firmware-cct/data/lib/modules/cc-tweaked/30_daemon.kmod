@@ -97,6 +97,28 @@ kernel.processes.cctdaemon = function()
                 kernel.cct.mouse.fifo.push("[D;"..tostring(event[3])..";"..tostring(event[4])..";"..tostring(event[2]))
             elseif eventType == "mouse_up" then
                 kernel.cct.mouse.fifo.push("[U;"..tostring(event[3])..";"..tostring(event[4])..";"..tostring(event[2]))
+            elseif eventType == "paste" then
+                local text=event[2]
+                for i=1, #text do
+                    kernel.cct.fifo.push(text:sub(i,i))
+                end
+            elseif eventType == "file_transfer" then
+                if not kernel.vfs.exists("/tmp/cct/import/") then kernel.vfs.mkdir("/tmp/cct/import/") end
+                local files=event[2].getFiles()
+                for i,v in ipairs(files) do
+                    kernel.spawn(function()
+                        if v.seek("end")==2^63 then syscall.exit() end
+                        v.seek("set",0)
+                        local fd=syscall.open("/tmp/cct/import/"..v.getName(),"w")
+                        while true do
+                            local data=v.read(512)
+                            if data==nil then break end
+                            syscall.write(fd,data)
+                        end
+                        v.close()
+                        syscall.close(fd)
+                    end,"CCT-import-daemon")
+                end
             else
                 if kernel.cct.eventhooks[eventType] then
                     local ok,err = xpcall(kernel.cct.eventhooks[eventType], debug.traceback, table.unpack(event))

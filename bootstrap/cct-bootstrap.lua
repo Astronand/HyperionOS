@@ -1,609 +1,746 @@
 print("Running CC:Tweaked vm bootstrap")
+print("Virtualizing filesystem")
 
-local bootloader=[=[
----@diagnostic disable-next-line: undefined-global
-local lterm = term
-local function write(text, term)
-    local x, y = term.getCursorPos()
-    local w, h = term.getSize()
+local oldfs = fs
+local newfs = {}
 
-    for i = 1, #text do
-        local c = text:sub(i, i)
+-- Mount table
+local mounts = {
+    ["/"] = {
+        fs = "ram",
+        root = "/"
+    },
 
-        if c == "\n" then
-            y = y + 1
-            x = 1
-        elseif c == "\t" then
-            local tabSize = 4
-            local spaces = tabSize - ((x - 1) % tabSize)
-            term.write(string.rep(" ", spaces))
-            x = x + spaces
-        elseif c == "\b" then
-            if x > 1 then
-                x = x - 1
-                term.setCursorPos(x, y)
-                term.write(" ")
-                term.setCursorPos(x, y)
+    ["/computer/"] = {
+        fs = "oldfs",
+        root = "/root/"
+    },
+
+    ["/computer_boot/"] = {
+        fs = "oldfs",
+        root = "/$/"
+    },
+
+    ["/eeprom"] = {
+        fs = "oldfs",
+        root = "/eeprom"
+    }
+}
+
+
+-- Backing filesystems
+local disks = {
+    oldfs = oldfs,
+
+    ram = {
+        type = "dir",
+        children = {}
+    }
+}
+
+-- Normalize virtual paths
+local function normalize(path)
+    path = tostring(path or ""):gsub("\\", "/")
+
+    local parts = {}
+
+    for part in path:gmatch("[^/]+") do
+        if part == ".." then
+            if #parts > 0 then
+                table.remove(parts)
             end
-        else
-            if x <= w and y <= h then
-                term.setCursorPos(x, y)
-                term.write(c)
-                x = x + 1
-            end
-        end
-
-        if x > w then
-            x = 1
-            y = y + 1
-        end
-
-        if y - 1 >= h then
-            term.scroll(1)
-            y = h
-            term.setCursorPos(x, y)
+        elseif part ~= "." then
+            parts[#parts + 1] = part
         end
     end
 
-    term.setCursorPos(x, y)
+    return "/" .. table.concat(parts, "/")
 end
 
-local function displaySuperBadError(err)
-    lterm.setBackgroundColor(0x1)
-    lterm.setTextColor(0x4)
-    lterm.clear()
-    lterm.setCursorPos(1, 1)
-    lterm.write("A critical error occurred while loading the system:")
-    lterm.setCursorPos(1, 3)
-    write(err, lterm)
-    while true do end
+-- Resolve virtual path into physical filesystem path
+local function resolve(path)
+    path = normalize(path)
+
+    local selected
+    local selectedLength = -1
+    local selectedMount
+
+    for mount, info in pairs(mounts) do
+        local prefix = mount == "/" and "/" or mount:gsub("/+$", "")
+
+        local matches
+
+        if prefix == "/" then
+            matches = true
+        else
+            matches = path == prefix or
+                path:sub(1, #prefix + 1) == prefix .. "/"
+        end
+
+        if matches and #prefix > selectedLength then
+            selected = info
+            selectedLength = #prefix
+            selectedMount = prefix
+        end
+    end
+
+    if not selected then
+        error("No filesystem mounted for " .. path, 2)
+    end
+
+    local relative
+
+    if selectedMount == "/" then
+        relative = path:sub(2)
+    else
+        relative = path:sub(#selectedMount + 1):gsub("^/", "")
+    end
+
+    local physical = selected.root
+
+    if relative ~= "" then
+        physical = physical:gsub("/+$", "") .. "/" .. relative
+    end
+
+    if physical == "" then
+        physical = "/"
+    end
+
+    return disks[selected.fs], relative, selected.fs, physical
 end
 
-term.setCursorBlink(false)
-local ok, err = xpcall(function()
-    --p
-    local apis = {BOOT_DRIVE_PATH = BOOT_DRIVE_PATH}
+-- RAM filesystem helpers
+local function getNode(root, path)
+    local node = root
 
-    local lua = {
-        coroutine = true,
-        debug = true,
-        _VERSION = true,
-        assert = true,
-        collectgarbage = true,
-        error = true,
-        gcinfo = true,
-        getmetatable = true,
-        ipairs = true,
-        __inext = true,
-        load = true,
-        math = true,
-        next = true,
-        pairs = true,
-        pcall = true,
-        rawequal = true,
-        rawget = true,
-        rawlen = true,
-        rawset = true,
-        select = true,
-        setmetatable = true,
-        string = true,
-        table = true,
-        tonumber = true,
-        tostring = true,
-        type = true,
-        xpcall = true,
-        _G = true
-    }
-
-    local debug = debug
-    for i, v in pairs(_G) do
-        if not lua[i] or lua[i] == nil then
-            apis[i] = v
-            _G[i] = nil
-        end
-    end
-    --p
-
-    local acekeys={
-        [apis.keys.enter]="\n",
-        [apis.keys.tab]="\t",
-        [apis.keys.backspace]="\b",
-        [apis.keys.up]="\17",
-        [apis.keys.down]="\18",
-        [apis.keys.left]="\19",
-        [apis.keys.right]="\20",
-    }
-
-    function sleep(time)
-        local stoptime = apis.os.clock() + (time)
-        while stoptime > apis.os.clock() do end
+    if path == "" then
+        return node
     end
 
-    apis.term.setPaletteColor(0x1,    0xFFFFFF) -- #000000
-    apis.term.setPaletteColor(0x2,    0xFF0000) -- #FFFFFF
-    apis.term.setPaletteColor(0x4,    0x00FF00) -- #FF0000
-    apis.term.setPaletteColor(0x8,    0x0000FF) -- #00FF00
-    apis.term.setPaletteColor(0x10,   0x00FFFF) -- #0000FF
-    apis.term.setPaletteColor(0x20,   0xFF00FF) -- #00FFFF
-    apis.term.setPaletteColor(0x40,   0xFFFF00) -- #FF00FF
-    apis.term.setPaletteColor(0x80,   0xFF6D00) -- #FFFF00
-    apis.term.setPaletteColor(0x100,  0x6DFF55) -- #FF6D00
-    apis.term.setPaletteColor(0x200,  0x24FFFF) -- #6DFF55
-    apis.term.setPaletteColor(0x400,  0x924900) -- #24FFFF
-    apis.term.setPaletteColor(0x800,  0x6D6D55) -- #924900
-    apis.term.setPaletteColor(0x1000, 0xDBDBAA) -- #6D6D55
-    apis.term.setPaletteColor(0x2000, 0x6D00FF) -- #DBDBAA
-    apis.term.setPaletteColor(0x4000, 0xB6FF00) -- #6D00FF
-    apis.term.setPaletteColor(0x8000, 0x000000) -- #B6FF00
-    local eventQueue = {}
-    local function queueEvent(event, ...)
-        table.insert(eventQueue, {event, ...})
-    end
-
-    local colors = {
-        [0xFFFFFF]=0x0001,
-        [0x000000]=0x8000
-    }
-
-    local fg,bg=0x6D6D55,0x000000
-    local l1f,l1d,l2,ops={},{},{},0
-
-    local function findClosest(tbl, target)
-        local closest = nil
-        local smallestDiff = math.huge
-
-        for k, _ in pairs(tbl) do
-            if k==target then return k end
-            local diff = math.abs(k - target)
-            if diff < smallestDiff then
-                smallestDiff = diff
-                closest = k
-            end
-        end
-
-        return closest
-    end
-
-    local function aprox(c24)
-        ops = ops + 1
-
-        if ops % 1024 == 0 then
-            l1d = {}
-            l1f = {}
-        end
-
-        if ops % 8192 == 0 then
-            l2 = {}
-        end
-
-        if l2[c24] ~= nil then
-            return l2[c24]
-        end
-
-        if l1d[c24] ~= nil then
-            l1f[c24] = l1f[c24] + 1
-
-            if l1f[c24] >= 16 then
-                l2[c24] = l1d[c24]
-                l1d[c24] = nil
-                l1f[c24] = nil
-                return l2[c24]
-            end
-
-            return l1d[c24]
-        end
-
-        local closestKey = findClosest(colors, c24)
-        if not closestKey then return nil end
-
-        local value = colors[closestKey]
-
-        l1d[c24] = value
-        l1f[c24] = 1
-
-        return value
-    end
-    --p
-    local p={}
-    local native = apis.peripheral
-    local sides = {"top", "bottom", "left", "right", "front", "back"}
-
-    function p.getNames()
-        local results = {}
-        for n = 1, #sides do
-            local side = sides[n]
-            if native.isPresent(side) then
-                table.insert(results, side)
-                if native.hasType(side, "peripheral_hub") then
-                    local remote = native.call(side, "getNamesRemote")
-                    for _, name in ipairs(remote) do
-                        table.insert(results, name)
-                    end
-                end
-            end
-        end
-        return results
-    end
-
-    function p.isPresent(name)
-        if native.isPresent(name) then
-            return true
-        end
-
-        for n = 1, #sides do
-            local side = sides[n]
-            if native.hasType(side, "peripheral_hub") and native.call(side, "isPresentRemote", name) then
-                return true
-            end
-        end
-        return false
-    end
-
-    function p.getType(peripheral)
-        if type(peripheral) == "string" then
-            if native.isPresent(peripheral) then
-                return native.getType(peripheral)
-            end
-            for n = 1, #sides do
-                local side = sides[n]
-                if native.hasType(side, "peripheral_hub") and native.call(side, "isPresentRemote", peripheral) then
-                    return native.call(side, "getTypeRemote", peripheral)
-                end
-            end
+    for part in path:gmatch("[^/]+") do
+        if not node or node.type ~= "dir" then
             return nil
-        else
-            local mt = getmetatable(peripheral)
-            if not mt or mt.__name ~= "peripheral" or type(mt.types) ~= "table" then
-                error("bad argument #1 (table is not a peripheral)", 2)
-            end
-            return table.unpack(mt.types)
         end
+
+        node = node.children[part]
     end
 
-    function p.hasType(peripheral, peripheral_type)
-        if type(peripheral) == "string" then
-            if native.isPresent(peripheral) then
-                return native.hasType(peripheral, peripheral_type)
-            end
-            for n = 1, #sides do
-                local side = sides[n]
-                if native.hasType(side, "peripheral_hub") and native.call(side, "isPresentRemote", peripheral) then
-                    return native.call(side, "hasTypeRemote", peripheral, peripheral_type)
-                end
-            end
-            return nil
-        else
-            local mt = getmetatable(peripheral)
-            if not mt or mt.__name ~= "peripheral" or type(mt.types) ~= "table" then
-                error("bad argument #1 (table is not a peripheral)", 2)
-            end
-            return mt.types[peripheral_type] ~= nil
-        end
-    end
+    return node
+end
 
-    function p.getMethods(name)
-        if native.isPresent(name) then
-            return native.getMethods(name)
-        end
-        for n = 1, #sides do
-            local side = sides[n]
-            if native.hasType(side, "peripheral_hub") and native.call(side, "isPresentRemote", name) then
-                return native.call(side, "getMethodsRemote", name)
-            end
-        end
+local function getParent(root, path)
+    local parentPath, name = path:match("^(.*)/([^/]+)$")
+
+    if not name then
         return nil
     end
 
-    function p.getName(peripheral)
-        local mt = getmetatable(peripheral)
-        if not mt or mt.__name ~= "peripheral" or type(mt.name) ~= "string" then
-            error("bad argument #1 (table is not a peripheral)", 2)
-        end
-        return mt.name
-    end
+    local parent = getNode(root, parentPath or "")
 
-    function p.call(name, method, ...)
-        if native.isPresent(name) then
-            return native.call(name, method, ...)
-        end
-
-        for n = 1, #sides do
-            local side = sides[n]
-            if native.hasType(side, "peripheral_hub") and native.call(side, "isPresentRemote", name) then
-                return native.call(side, "callRemote", name, method, ...)
-            end
-        end
+    if not parent or parent.type ~= "dir" then
         return nil
     end
 
-    function p.wrap(name)
-        local methods = p.getMethods(name)
-        if not methods then
+    return parent, name
+end
+
+local function ensureDir(root, path)
+    local node = root
+
+    for part in path:gmatch("[^/]+") do
+        if not node.children[part] then
+            node.children[part] = {
+                type = "dir",
+                children = {}
+            }
+        end
+
+        node = node.children[part]
+
+        if node.type ~= "dir" then
+            return false
+        end
+    end
+
+    return true
+end
+
+local function cloneNode(node)
+    if node.type == "file" then
+        return {
+            type = "file",
+            data = node.data
+        }
+    end
+
+    local copy = {
+        type = "dir",
+        children = {}
+    }
+
+    for name, child in pairs(node.children) do
+        copy.children[name] = cloneNode(child)
+    end
+
+    return copy
+end
+
+-- RAM file handles
+local function makeHandle(node, mode)
+    local position = (mode == "a" or mode == "ab") and #node.data or 0
+    local closed = false
+
+    local handle = {}
+
+    local function check()
+        if closed then
+            error("attempt to use a closed file", 3)
+        end
+    end
+
+    function handle.read(count)
+        check()
+
+        if position >= #node.data then
             return nil
         end
 
-        local types = { p.getType(name) }
-        for i = 1, #types do types[types[i]] = true end
-        local result = setmetatable({}, {
-            __name = "peripheral",
-            name = name,
-            type = types[1],
-            types = types,
-        })
-        for _, method in ipairs(methods) do
-            result[method] = function(...)
-                return p.call(name, method, ...)
-            end
-        end
+        count = count or 1
+
+        local result = node.data:sub(position + 1, position + count)
+        position = position + #result
+
         return result
     end
 
-    function p.find(ty, filter)
-        local results = {}
-        for _, name in ipairs(p.getNames()) do
-            if p.hasType(name, ty) then
-                local wrapped = p.wrap(name)
-                if filter == nil or filter(name, wrapped) then
-                    table.insert(results, wrapped)
+    function handle.readAll()
+        check()
+
+        local result = node.data:sub(position + 1)
+        position = #node.data
+
+        return result
+    end
+
+    function handle.readLine()
+        check()
+
+        if position >= #node.data then
+            return nil
+        end
+
+        local ending = node.data:find("\n", position + 1, true)
+
+        if ending then
+            local result = node.data:sub(position + 1, ending - 1)
+            position = ending
+
+            return result
+        end
+
+        local result = node.data:sub(position + 1)
+        position = #node.data
+
+        return result
+    end
+
+    function handle.write(value)
+        check()
+
+        if mode == "r" or mode == "rb" then
+            error("attempt to write to a read-only file", 2)
+        end
+
+        value = tostring(value)
+
+        if mode == "a" or mode == "ab" then
+            node.data = node.data .. value
+            position = #node.data
+        else
+            node.data =
+                node.data:sub(1, position) ..
+                value ..
+                node.data:sub(position + #value + 1)
+
+            position = position + #value
+        end
+    end
+
+    function handle.writeLine(value)
+        handle.write(tostring(value) .. "\n")
+    end
+
+    function handle.flush()
+        check()
+    end
+
+    function handle.seek(whence, offset)
+        check()
+
+        whence = whence or "cur"
+        offset = offset or 0
+
+        if whence == "set" then
+            position = offset
+        elseif whence == "cur" then
+            position = position + offset
+        elseif whence == "end" then
+            position = #node.data + offset
+        else
+            error("invalid whence", 2)
+        end
+
+        position = math.max(0, position)
+
+        return position
+    end
+
+    function handle.close()
+        closed = true
+    end
+
+    return handle
+end
+
+-- Basic path functions
+function newfs.combine(...)
+    local args = {...}
+    local result = table.concat(args, "/")
+
+    return normalize(result)
+end
+
+function newfs.getName(path)
+    return normalize(path):match("([^/]+)$") or ""
+end
+
+function newfs.getDir(path)
+    return normalize(path):match("^(.*)/[^/]+$") or "/"
+end
+
+function newfs.getDrive(path)
+    local _, _, disk = resolve(path)
+
+    return disk
+end
+
+-- Filesystem information
+function newfs.exists(path)
+    local root, relative, disk, physical = resolve(path)
+
+    if disk == "oldfs" then
+        return oldfs.exists(physical)
+    end
+
+    return getNode(root, relative) ~= nil
+end
+
+function newfs.isDir(path)
+    local root, relative, disk, physical = resolve(path)
+
+    if disk == "oldfs" then
+        return oldfs.isDir(physical)
+    end
+
+    local node = getNode(root, relative)
+
+    return node ~= nil and node.type == "dir"
+end
+
+function newfs.isReadOnly(path)
+    local _, _, disk, physical = resolve(path)
+
+    if disk == "oldfs" then
+        return oldfs.isReadOnly(physical)
+    end
+
+    return false
+end
+
+function newfs.getSize(path)
+    local root, relative, disk, physical = resolve(path)
+
+    if disk == "oldfs" then
+        return oldfs.getSize(physical)
+    end
+
+    local node = getNode(root, relative)
+
+    if not node then
+        return 0
+    end
+
+    if node.type == "file" then
+        return #node.data
+    end
+
+    local function calculate(n)
+        local size = 0
+
+        for _, child in pairs(n.children) do
+            if child.type == "file" then
+                size = size + #child.data
+            else
+                size = size + calculate(child)
+            end
+        end
+
+        return size
+    end
+
+    return calculate(node)
+end
+
+function newfs.getFreeSpace(path)
+    local _, _, disk, physical = resolve(path)
+
+    if disk == "oldfs" then
+        return oldfs.getFreeSpace(physical)
+    end
+
+    return math.huge
+end
+
+function newfs.getCapacity(path)
+    local _, _, disk, physical = resolve(path)
+
+    if disk == "oldfs" then
+        return oldfs.getCapacity(physical)
+    end
+
+    return math.huge
+end
+
+-- Directory operations
+function newfs.makeDir(path)
+    local root, relative, disk, physical = resolve(path)
+
+    if disk == "oldfs" then
+        return oldfs.makeDir(physical)
+    end
+
+    return ensureDir(root, relative)
+end
+
+function newfs.list(path)
+    local root, relative, disk, physical = resolve(path)
+
+    if disk == "oldfs" then
+        return oldfs.list(physical)
+    end
+
+    local node = getNode(root, relative)
+
+    if not node or node.type ~= "dir" then
+        error("Not a directory", 2)
+    end
+
+    local result = {}
+
+    for name in pairs(node.children) do
+        result[#result + 1] = name
+    end
+
+    table.sort(result)
+
+    return result
+end
+
+function newfs.delete(path)
+    local root, relative, disk, physical = resolve(path)
+
+    if disk == "oldfs" then
+        return oldfs.delete(physical)
+    end
+
+    if relative == "" then
+        error("Cannot delete filesystem root", 2)
+    end
+
+    local parent, name = getParent(root, relative)
+
+    if parent then
+        parent.children[name] = nil
+    end
+end
+
+-- File operations
+function newfs.open(path, mode)
+    mode = mode or "r"
+
+    local root, relative, disk, physical = resolve(path)
+
+    if disk == "oldfs" then
+        return oldfs.open(physical, mode)
+    end
+
+    local node = getNode(root, relative)
+
+    if mode == "r" or mode == "rb" then
+        if not node or node.type ~= "file" then
+            return nil
+        end
+    else
+        if relative == "" then
+            return nil
+        end
+
+        local parent, name = getParent(root, relative)
+
+        if not parent then
+            return nil
+        end
+
+        if not node then
+            node = {
+                type = "file",
+                data = ""
+            }
+
+            parent.children[name] = node
+        elseif node.type ~= "file" then
+            return nil
+        end
+
+        if mode == "w" or mode == "wb" then
+            node.data = ""
+        end
+    end
+
+    return makeHandle(node, mode)
+end
+
+-- Copy and move operations
+function newfs.copy(from, to)
+    local src, srcPath, srcDisk, srcPhysical = resolve(from)
+    local dst, dstPath, dstDisk, dstPhysical = resolve(to)
+
+    if srcDisk == dstDisk then
+        if srcDisk == "oldfs" then
+            return oldfs.copy(srcPhysical, dstPhysical)
+        end
+
+        local source = getNode(src, srcPath)
+
+        if not source then
+            error("Source does not exist", 2)
+        end
+
+        local parent, name = getParent(dst, dstPath)
+
+        if not parent then
+            error("Destination parent does not exist", 2)
+        end
+
+        parent.children[name] = cloneNode(source)
+
+        return
+    end
+
+    local function copyNode(source, destination)
+        if source.type == "file" then
+            local handle = newfs.open(destination, "w")
+
+            if not handle then
+                error("Cannot create destination: " .. destination)
+            end
+
+            handle.write(source.data)
+            handle.close()
+
+            return
+        end
+
+        newfs.makeDir(destination)
+
+        for name, child in pairs(source.children) do
+            copyNode(child, newfs.combine(destination, name))
+        end
+    end
+
+    local source
+
+    if srcDisk == "ram" then
+        source = getNode(src, srcPath)
+    elseif oldfs.isDir(srcPhysical) then
+        source = {
+            type = "dir",
+            children = {}
+        }
+
+        local function readDir(path, node)
+            for _, name in ipairs(oldfs.list(path)) do
+                local childPath = oldfs.combine(path, name)
+
+                if oldfs.isDir(childPath) then
+                    local child = {
+                        type = "dir",
+                        children = {}
+                    }
+
+                    node.children[name] = child
+                    readDir(childPath, child)
+                else
+                    local handle = oldfs.open(childPath, "r")
+                    local data = handle.readAll()
+                    handle.close()
+
+                    node.children[name] = {
+                        type = "file",
+                        data = data
+                    }
                 end
             end
         end
-        return table.unpack(results)
-    end
-    --p
-    local allscreens = {p.find("monitor")}
-    for i=1, #allscreens do
-        allscreens[i].setTextScale(.5)
-        allscreens[i].clear()
-        allscreens[i].setCursorPos(1,1)
+
+        readDir(srcPhysical, source)
+    else
+        local handle = oldfs.open(srcPhysical, "r")
+
+        if handle then
+            source = {
+                type = "file",
+                data = handle.readAll()
+            }
+
+            handle.close()
+        end
     end
 
-    allscreens[#allscreens+1] = apis.term
+    if not source then
+        error("Source does not exist", 2)
+    end
 
-    local EFI = {
-        getEpochMs = function() return apis.os.epoch("utc") end,
-        getUptime = function() return apis.os.clock() * 1000 end,
-        date = function() return apis.os.date("!%Y-%m-%dT%H:%M:%SZ", apis.os.epoch("utc") / 1000) end,
-        getMachineEvent = function()
-            if #eventQueue > 0 then
-                return table.unpack(table.remove(eventQueue, 1))
-            else
-                return nil
+    copyNode(source, to)
+end
+
+function newfs.move(from, to)
+    local _, _, srcDisk, srcPhysical = resolve(from)
+    local _, _, dstDisk, dstPhysical = resolve(to)
+
+    if srcDisk == dstDisk then
+        if srcDisk == "oldfs" then
+            return oldfs.move(srcPhysical, dstPhysical)
+        end
+
+        local src, srcPath = resolve(from)
+        local dst, dstPath = resolve(to)
+
+        if srcPath == "" then
+            error("Cannot move filesystem root", 2)
+        end
+
+        local sourceParent, sourceName = getParent(src, srcPath)
+        local destinationParent, destinationName = getParent(dst, dstPath)
+
+        if not sourceParent or not destinationParent then
+            error("Invalid move destination", 2)
+        end
+
+        local node = sourceParent.children[sourceName]
+
+        if not node then
+            error("Source does not exist", 2)
+        end
+
+        sourceParent.children[sourceName] = nil
+        destinationParent.children[destinationName] = node
+
+        return
+    end
+
+    newfs.copy(from, to)
+    newfs.delete(from)
+end
+
+-- Search
+function newfs.find(path, pattern)
+    local results = {}
+
+    local function walk(current)
+        for _, name in ipairs(newfs.list(current)) do
+            local full = newfs.combine(current, name)
+
+            if full:match(pattern) then
+                results[#results + 1] = full
             end
-        end,
-        getEEPROM = function() return getFile(eeprom) end,
-        setEEPROM = function(_, text)
-            local h = apis.fs.open(eeprom, "w")
-            h.write(text)
-            h.close()
-        end,
-        initfs=fs,
-        disks=initFs,
-        screenCtl={
-            print = function(_, text)
-                for i=1, #allscreens do
-                    write(text.."\n", allscreens[i])
-                end
-            end,
-            printInline = function(_, text)
-                for i=1, #allscreens do
-                    write(text, allscreens[i])
-                end
-            end,
-            clear = function()
-                for i=1, #allscreens do
-                    allscreens[i].clear()
-                    allscreens[i].setCursorPos(1, 1)
-                end
-            end,
-            resetCursor = function()
-                for i=1, #allscreens do
-                    allscreens[i].setCursorPos(1, 1)
-                end
-            end,
-            setBackgroundColor = function(_, color)
-                bg=color
-                for i=1, #allscreens do
-                    allscreens[i].setBackgroundColor(aprox(color))
-                end
-            end,
-            setTextColor = function(_, color)
-                fg=color
-                for i=1, #allscreens do
-                    allscreens[i].setTextColor(aprox(color))
-                end
-            end,
-            getBackgroundColor = function()
-                return bg
-            end,
-            getTextColor = function()
-                return fg
-            end,
-            enable=function()
-                for i=1, #allscreens do
-                    allscreens[i].clear()
-                    allscreens[i].setCursorPos(1, 1)
-                end
-            end,
-            disable=function() end
-        },
-        architecture="vm",
-        getNvram = function() return getFile("/nvram.dat") end,
-        setNvram = function(_, text)
-            local h = apis.fs.open("/nvram.dat", "w")
-            h.write(text)
-            h.close()
-        end,
-        firmware=apis,
-        reboot=false,
-        beep=function() end
+
+            if newfs.isDir(full) then
+                walk(full)
+            end
+        end
+    end
+
+    walk(path)
+
+    return results
+end
+
+-- Completion
+function newfs.complete(path, location, includeFiles, includeDirs)
+    local results = {}
+
+    location = location or "/"
+    path = path or ""
+
+    local base = newfs.combine(location, newfs.getDir(path))
+    local partial = newfs.getName(path)
+
+    if not newfs.exists(base) or not newfs.isDir(base) then
+        return results
+    end
+
+    for _, name in ipairs(newfs.list(base)) do
+        if name:sub(1, #partial) == partial then
+            local full = newfs.combine(base, name)
+
+            if newfs.isDir(full) and includeDirs ~= false then
+                results[#results + 1] = name .. "/"
+            elseif not newfs.isDir(full) and includeFiles ~= false then
+                results[#results + 1] = name
+            end
+        end
+    end
+
+    return results
+end
+
+-- Attributes
+function newfs.attributes(path)
+    local root, relative, disk, physical = resolve(path)
+
+    if disk == "oldfs" then
+        if oldfs.attributes then
+            return oldfs.attributes(physical)
+        end
+
+        return nil
+    end
+
+    local node = getNode(root, relative)
+
+    if not node then
+        return nil
+    end
+
+    local now = os.epoch and os.epoch("utc") or 0
+
+    return {
+        size = node.type == "file" and #node.data or 0,
+        isDir = node.type == "dir",
+        isReadOnly = false,
+        created = now,
+        modified = now
     }
-
-    apis.term.setBackgroundColor(0x8000)
-    apis.term.setTextColor(0x1000)
-    apis.term.clear()
-    apis.term.setCursorPos(1, 1)
-
-    local kernelCoro = coroutine.create(function()
-        --pf
-        ---@diagnostic disable-next-line: param-type-mismatch
-        local ok, err = xpcall(Kernel, debug.traceback, EFI)
-        if not ok and not EFI.reboot then displaySuperBadError(err) end
-        if err then
-            apis.os.reboot()
-        else
-            apis.os.shutdown()
-        end
-    end)
-
-    function coroutine.resumeWithTimeout(co, timeout, ...)
-        local startTime = EFI.getEpochMs()
-        debug.sethook(co, function()
-            if EFI.getEpochMs() > startTime + timeout then
-                return coroutine.yield("timeout")
-            end
-        end, "", 1000)
-        local ret = {coroutine.resume(co, ...)}
-        if ret[1] and ret[2] == "timeout" then
-            return "timeout"
-        elseif ret[1] == false then
-            return "error", ret[2]
-        else
-            debug.sethook(co)
-            return "success", table.unpack(ret, 2)
-        end
-    end
-
-    EFI.screenCtl:print("Loaded in " .. tostring(apis.os.clock()) .. " seconds.\n")
-    --p
-
-    while true do
-        local status, err = coroutine.resumeWithTimeout(kernelCoro, 50)
-        apis.os.queueEvent("NoSleep")
-        local exit = false
-        while not exit do
-            local event = {coroutine.yield()}
-            if event[1] == "key" then
-                queueEvent(table.unpack(event))
-                queueEvent("keyPressed", 1, event[2])
-                if acekeys[event[2]] then
-                    queueEvent("keyTyped", 1, acekeys[event[2]])
-                end
-            elseif event[1] == "char" then
-                queueEvent(table.unpack(event))
-                queueEvent("keyTyped", 1, event[2])
-            elseif event[1] == "key_up" then
-                queueEvent(table.unpack(event))
-                queueEvent("keyReleased", 1, event[2])
-            elseif event[1] == "NoSleep" then
-                exit = true
-            else
-                queueEvent(table.unpack(event))
-            end
-        end
-        if status == "error" or coroutine.status(kernelCoro) == "dead" then
-            if EFI.reboot then
-                apis.os.reboot()
-            end
-            displaySuperBadError("Kernel error: " .. tostring(err))
-            coroutine.yield("key")
-        elseif status == "success" then
-            if EFI.reboot then
-                apis.os.reboot()
-            end
-            displaySuperBadError("Kernel error: Attempted to yield main thread")
-            coroutine.yield("key")
-        end
-        initFs:refresh()
-    end
-end, debug.traceback)
-
-if not ok then displaySuperBadError("Fatal error during boot: " .. err) end
-while true do coroutine.yield("key") end
-]=]
-
-local args = {}
-local keptAPIs = {keys=true, bit32 = true, bit = true, ccemux = true, config = true, coroutine = true, debug = true, fs = true, http = true, mounter = true, os = true, periphemu = true, peripheral = true, redstone = true, rs = true, term = true, utf8 = true, _HOST = true, _CC_DEFAULT_SETTINGS = true, _CC_DISABLE_LUA51_FEATURES = true, _VERSION = true, assert = true, collectgarbage = true, error = true, gcinfo = true, getfenv = true, getmetatable = true, ipairs = true, __inext = true,load = true, loadstring = true, math = true, newproxy = true, next = true, pairs = true, pcall = true, rawequal = true, rawget = true, rawlen = true, rawset = true, select = true, setfenv = true, setmetatable = true, string = true, table = true, tonumber = true, tostring = true, type = true, unpack = true, xpcall = true, turtle = true, pocket = true, commands = true, _G = true}
-local t = {}
-for k in pairs(_G) do if not keptAPIs[k] then table.insert(t, k) end end
-for _,k in ipairs(t) do _G[k] = nil end
-local native = _G.term.native()
-for _, method in ipairs {"nativePaletteColor", "nativePaletteColour", "screenshot"} do native[method] = _G.term[method] end
-_G.term = native
-if _G.http then
-    _G.http.checkURL = _G.http.checkURLAsync
-    _G.http.websocket = _G.http.websocketAsync
 end
-if _G.commands then _G.commands = _G.commands.native end
-if _G.turtle then _G.turtle.native, _G.turtle.craft = nil end
-local delete = {os = {"version", "pullEventRaw", "pullEvent", "run", "loadAPI", "unloadAPI", "sleep"}, http = _G.http and {"get", "post", "put", "delete", "patch", "options", "head", "trace", "listen", "checkURLAsync", "websocketAsync"}, fs = {"complete", "isDriveRoot"}}
-for k,v in pairs(delete) do for _,a in ipairs(v) do _G[k][a] = nil end end
-local olderror = error
-_G.error = function() end
-_G.term.redirect = function() end
-function _G.term.native()
-    _G.term.native = nil
-    _G.term.redirect = nil
-    _G.error = olderror
-    term.setBackgroundColor(32768)
-    term.setTextColor(1)
-    term.setCursorPos(1, 1)
-    term.setCursorBlink(true)
-    term.clear()
-    local file = bootloader
-    if file == nil then
-        term.setCursorBlink(false)
-        term.setTextColor(16384)
-        term.write("Could not find /boot/cct/boot.lua. UnBIOS cannot continue.")
-        term.setCursorPos(1, 2)
-        term.write("Press any key to continue")
-        coroutine.yield("key")
-        os.shutdown()
-    end
-    local fn, err = loadstring(file.readAll(), "@bootloader")
-    file.close()
-    if fn == nil then
-        term.setCursorBlink(false)
-        term.setTextColor(16384)
-        term.write("Could not load /boot/cc/boot.lua. UnBIOS cannot continue.")
-        term.setCursorPos(1, 2)
-        term.write(err)
-        term.setCursorPos(1, 3)
-        term.write("Press any key to continue")
-        coroutine.yield("key")
-        os.shutdown()
-    end
-    setfenv(fn, _G)
-    local oldshutdown = os.shutdown
-    os.shutdown = function()
-        os.shutdown = oldshutdown
-        return fn()
-    end
-end
-if debug then
-    local function restoreValue(tab, idx, name, hint)
-        local i, key, value = 1, debug.getupvalue(tab[idx], hint)
-        while key ~= name and key ~= nil do
-            key, value = debug.getupvalue(tab[idx], i)
-            i=i+1
-        end
-        tab[idx] = value or tab[idx]
-    end
-    restoreValue(_G, "loadstring", "nativeloadstring", 1)
-    restoreValue(_G, "load", "nativeload", 5)
-    if http then restoreValue(http, "request", "nativeHTTPRequest", 3) end
-    restoreValue(os, "shutdown", "nativeShutdown", 1)
-    restoreValue(os, "reboot", "nativeReboot", 1)
-    if turtle then
-        restoreValue(turtle, "equipLeft", "v", 1)
-        restoreValue(turtle, "equipRight", "v", 1)
-    end
-    do
-        local i, key, value = 1, debug.getupvalue(peripheral.isPresent, 2)
-        while key ~= "native" and key ~= nil do
-            key, value = debug.getupvalue(peripheral.isPresent, i)
-            i=i+1
-        end
-        _G.peripheral = value or peripheral
-    end
-end
+
+-- Replace CC:Tweaked filesystem
+fs = newfs
+
+print("Installing packages")
+print("Moving boot partition")
+
+fs.makeDir("/$/")
+fs.move("/root/boot/", "/$/")
+
+print("RAM filesystem initialized")

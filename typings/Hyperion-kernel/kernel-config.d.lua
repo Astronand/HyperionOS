@@ -1,0 +1,15 @@
+---@meta
+---@class HyperionOS.kernel.config
+---@field initPath string The path that init takes to load the init system
+---@field allowGlobalOverwrites boolean Allow modifying of gloabal env (usually for debug purposes)
+---@field enableAdvancedDebug boolean Allow debug into the kernel
+---@field maxOpenFiles number The maximum open files allowed for the whole system
+---@field maxFilesPerTask number The maximum open files allowed for each task
+---@field preempt boolean Enable/Disable preemptive multitasking
+---@field debugSyscalls boolean Logs syscalls and their return values aswell as what task executed them (WILL HARM PREFORMANCE)
+---@field logTaskExit boolean Logs task exits and errors
+---@field showModLoad boolean Log module loading
+---@field tmpToDisk boolean Writes /tmp to disk instead of ramfs
+---@field logSymlinkTraverse boolean  Logs symlink traversal (can harm preformance)
+---@field moreLogsaves boolean Enables log debug save points (can harm boot time
+---@field logPathResolution boolean Logs how a vfs path resolves to a disk path (can harm preformance)

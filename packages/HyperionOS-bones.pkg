@@ -9,6 +9,12 @@
         "Hyperion-core"
     ],
     "version": "1.2.5",
-    "hash": "8c2176b3e8b06f6089bb0181c6060672",
-    "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/HyperionOS-bones.tar.gz"
+    "tarball": "http://localhost:8000/packages/raw/HyperionOS-bones.tar",
+    "tarball_hash": "828f2ba2cd43e6353020f1056e740977",
+    "gz": "http://localhost:8000/packages/raw/HyperionOS-bones.tar.gz",
+    "gz_hash": "c51cb5b00000a73d9123da06cc66f6d7",
+    "zstd": "http://localhost:8000/packages/raw/HyperionOS-bones.tar.zst",
+    "zstd_hash": "583af2280d5db5bfec02e5ba8d956701",
+    "lz4": "http://localhost:8000/packages/raw/HyperionOS-bones.tar.lz4",
+    "lz4_hash": "fe7fad25f5110cd5159dead663a0ceb7"
 }

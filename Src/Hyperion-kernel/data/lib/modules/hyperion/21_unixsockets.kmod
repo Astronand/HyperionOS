@@ -1,6 +1,554 @@
 --:Minify:--
-local kernel=...
-kernel.unixSockets={}
-local socket=kernel.socket
+local kernel = ...
 
---socket.registerProtocal()
+local unix = {}
+local nodes = kernel.unixSockets or {}
+
+kernel.unixSockets = nodes
+kernel.unixSocket = unix
+
+local socket = kernel.socket
+local vfs = kernel.vfs
+
+local MAX_BUFFER = 1024 * 1024
+
+local function getFD(fd)
+    local task = kernel.currentTask
+
+    if not task or not task.fd then
+        return nil, "EBADF"
+    end
+
+    local fdo = task.fd[fd]
+
+    if not fdo or type(fdo.socket) ~= "table" then
+        return nil, "EBADF"
+    end
+
+    return fdo
+end
+
+local function normalize(path)
+    if type(path) ~= "string" or path == "" then
+        return nil, "EINVAL"
+    end
+
+    if path:sub(1, 7) == "unix://" then
+        path = path:sub(8)
+    end
+
+    local task = kernel.currentTask or {}
+    local root = task.root or "/"
+    local cwd = task.cwd or "/"
+
+    local absolute = path:sub(1, 1) == "/"
+    local stack = {}
+
+    local base = absolute and root or (cwd == "/" and root or cwd)
+
+    if root ~= "/" and base:sub(1, #root) ~= root then
+        base = root
+    end
+
+    for part in base:gmatch("[^/]+") do
+        stack[#stack + 1] = part
+    end
+
+    for part in path:gmatch("[^/]+") do
+        if part == "." then
+        elseif part == ".." then
+            local rootCount = 0
+            for _ in root:gmatch("[^/]+") do
+                rootCount = rootCount + 1
+            end
+
+            if #stack > rootCount then
+                table.remove(stack)
+            end
+        else
+            if part:find("[%z\\/]") then
+                return nil, "EINVAL"
+            end
+
+            stack[#stack + 1] = part
+        end
+    end
+
+    return "/" .. table.concat(stack, "/")
+end
+
+local function identity()
+    local task = kernel.currentTask or {}
+
+    return {
+        owner = task.euid or task.uid or kernel.uid or 0,
+        group = task.gid or kernel.gid or 0,
+        perms = vfs.PERM and vfs.PERM.RWXRWXRWX or 1023
+    }
+end
+
+local function makeEndpoint()
+    return {
+        buffer = "",
+        peer = nil,
+
+        closed = false,
+        readClosed = false,
+        writeClosed = false,
+        peerClosed = false
+    }
+end
+
+local function makePair()
+    local a = makeEndpoint()
+    local b = makeEndpoint()
+
+    a.peer = b
+    b.peer = a
+
+    return a, b
+end
+
+local function endpointRead(ep, count)
+    if ep.closed or ep.readClosed then
+        return ""
+    end
+
+    count = math.max(1, tonumber(count) or 4096)
+
+    if #ep.buffer > 0 then
+        local result = ep.buffer:sub(1, count)
+        ep.buffer = ep.buffer:sub(#result + 1)
+        return result
+    end
+
+    if ep.peerClosed or not ep.peer or ep.peer.closed then
+        return ""
+    end
+
+    return nil, "EAGAIN"
+end
+
+local function endpointWrite(ep, data)
+    if type(data) ~= "string" then
+        return nil, "EINVAL"
+    end
+
+    if ep.closed or ep.writeClosed then
+        return nil, "EPIPE"
+    end
+
+    local peer = ep.peer
+
+    if not peer or peer.closed or peer.readClosed then
+        return nil, "EPIPE"
+    end
+
+    if #peer.buffer + #data > MAX_BUFFER then
+        return nil, "ENOBUFS"
+    end
+
+    peer.buffer = peer.buffer .. data
+
+    return #data
+end
+
+local function endpointShutdown(ep, how)
+    if how == nil then how = "rw" end
+
+    if how == 0 or how == "r" then
+        ep.readClosed = true
+        ep.buffer = ""
+
+    elseif how == 1 or how == "w" then
+        ep.writeClosed = true
+
+        if ep.peer then
+            ep.peer.peerClosed = true
+        end
+
+    elseif how == 2 or how == "rw" or how == "both" then
+        ep.readClosed = true
+        ep.writeClosed = true
+        ep.buffer = ""
+
+        if ep.peer then
+            ep.peer.peerClosed = true
+        end
+
+    else
+        return nil, "EINVAL"
+    end
+
+    return true
+end
+
+local function makeHandle(ep)
+    return {
+        read = function(count)
+            return endpointRead(ep, count)
+        end,
+
+        write = function(data)
+            return endpointWrite(ep, data)
+        end,
+
+        close = function()
+            if ep.closed then return true end
+
+            ep.closed = true
+            ep.writeClosed = true
+
+            if ep.peer then
+                ep.peer.peerClosed = true
+            end
+
+            return true
+        end,
+
+        shutdown = function(how)
+            return endpointShutdown(ep, how)
+        end,
+
+        available = function()
+            return #ep.buffer
+        end
+    }
+end
+
+local function makeSocketFD(ep, localAddress, remoteAddress)
+    local info = {
+        domain = "unix",
+        type = "stream",
+        protocol = 0,
+        state = "connected",
+        active = true,
+
+        localAddress = localAddress,
+        remoteAddress = remoteAddress,
+        endpoint = ep
+    }
+
+    local fd, err = socket.newFD(info, makeHandle(ep))
+
+    if not fd then
+        return nil, err
+    end
+
+    return fd
+end
+
+local function queueConnection(node, endpoint, peer)
+    if not node or node.unlinked or not node.listening then
+        return nil, "ECONNREFUSED"
+    end
+
+    if #node.pending >= node.backlog then
+        return nil, "ECONNREFUSED"
+    end
+
+    node.pending[#node.pending + 1] = {
+        endpoint = endpoint,
+        peer = peer
+    }
+
+    return true
+end
+
+function unix.bind(fd, address)
+    local fdo, err = getFD(fd)
+    if not fdo then return nil, err end
+
+    local info = fdo.socket
+
+    if info.domain ~= "unix" then
+        return nil, "EAFNOSUPPORT"
+    end
+
+    if info.state ~= "created" then
+        return nil, "EINVAL"
+    end
+
+    local path
+    path, err = normalize(address)
+
+    if not path then return nil, err end
+    if path == "/" then return nil, "EINVAL" end
+
+    if nodes[path] then
+        return nil, "EADDRINUSE"
+    end
+
+    local parent = path:match("^(.*)/[^/]+$")
+
+    if parent == "" then parent = "/" end
+
+    if not vfs or vfs.type(parent) ~= "directory" then
+        return nil, "ENOENT"
+    end
+
+    local ok, permissionError = pcall(vfs.access, parent, "wx")
+
+    if not ok then
+        return nil, tostring(permissionError)
+    end
+
+    local owner = identity()
+
+    local node = {
+        path = path,
+        owner = owner.owner,
+
+        meta = {
+            etype = 0x02,
+            owner = owner.owner,
+            group = owner.group,
+            perms = owner.perms,
+            cmeta = ""
+        },
+
+        listening = false,
+        backlog = 0,
+        pending = {},
+
+        unlinked = false,
+        server = fdo
+    }
+
+    nodes[path] = node
+
+    info.state = "bound"
+    info.localAddress = path
+    info.node = node
+
+    return true
+end
+
+function unix.listen(fd, backlog)
+    local fdo, err = getFD(fd)
+    if not fdo then return nil, err end
+
+    local info = fdo.socket
+    local node = info.node
+
+    if info.state ~= "bound" or not node then
+        return nil, "EINVAL"
+    end
+
+    backlog = math.floor(tonumber(backlog) or 16)
+
+    if backlog < 1 then backlog = 1 end
+    if backlog > 128 then backlog = 128 end
+
+    node.backlog = backlog
+    node.listening = true
+
+    info.state = "listening"
+
+    return true
+end
+
+function unix.connect(fd, address)
+    local fdo, err = getFD(fd)
+    if not fdo then return nil, err end
+
+    local info = fdo.socket
+
+    if info.domain ~= "unix" then
+        return nil, "EAFNOSUPPORT"
+    end
+
+    if info.state ~= "created" then
+        return nil, "EISCONN"
+    end
+
+    local path
+    path, err = normalize(address)
+
+    if not path then return nil, err end
+
+    local node = nodes[path]
+
+    if not node or node.unlinked or not node.listening then
+        return nil, "ECONNREFUSED"
+    end
+
+    local ok, permissionError = pcall(vfs.access, path, "w")
+
+    if not ok then
+        return nil, tostring(permissionError)
+    end
+
+    local client, server = makePair()
+
+    local queued, queueError = queueConnection(
+        node,
+        server,
+        info.localAddress
+    )
+
+    if not queued then
+        return nil, queueError
+    end
+
+    fdo.handle = makeHandle(client)
+
+    info.state = "connected"
+    info.active = true
+    info.remoteAddress = path
+    info.endpoint = client
+
+    return true
+end
+
+function unix.accept(fd)
+    local fdo, err = getFD(fd)
+    if not fdo then return nil, err end
+
+    local info = fdo.socket
+    local node = info.node
+
+    if info.state ~= "listening" or not node then
+        return nil, "EINVAL"
+    end
+
+    if #node.pending == 0 then
+        if node.unlinked then
+            return nil, "EINVAL"
+        end
+
+        return nil, "EAGAIN"
+    end
+
+    local connection = table.remove(node.pending, 1)
+
+    local newfd, fdError = makeSocketFD(
+        connection.endpoint,
+        node.path,
+        connection.peer
+    )
+
+    if not newfd then
+        table.insert(node.pending, 1, connection)
+        return nil, fdError
+    end
+
+    return newfd, connection.peer
+end
+
+function unix.socketpair(domain, socktype, protocol)
+    domain = tostring(domain or "unix"):lower()
+    socktype = tostring(socktype or "stream"):lower()
+
+    if domain == "af_unix" or domain == "af_local" then
+        domain = "unix"
+    end
+
+    if socktype == "sock_stream" then
+        socktype = "stream"
+    end
+
+    if domain ~= "unix" or socktype ~= "stream" then
+        return nil, "EOPNOTSUPP"
+    end
+
+    local a, b = makePair()
+
+    local fd1, err = makeSocketFD(a, nil, nil)
+    if not fd1 then return nil, err end
+
+    local fd2
+    fd2, err = makeSocketFD(b, nil, nil)
+
+    if not fd2 then
+        vfs.close(fd1)
+        return nil, err
+    end
+
+    local task = kernel.currentTask
+
+    task.fd[fd1].socket.peerFD = fd2
+    task.fd[fd2].socket.peerFD = fd1
+
+    return fd1, fd2
+end
+
+function unix.shutdown(fd, how)
+    local fdo, err = getFD(fd)
+    if not fdo then return nil, err end
+
+    local ep = fdo.socket.endpoint
+
+    if not ep then
+        return nil, "ENOTCONN"
+    end
+
+    return endpointShutdown(ep, how)
+end
+
+function unix.open(path, mode)
+    local normalized, err = normalize(path)
+
+    if not normalized then
+        return nil, err
+    end
+
+    local node = nodes[normalized]
+
+    if not node or not node.listening or node.unlinked then
+        return nil, "ECONNREFUSED"
+    end
+
+    local client, server = makePair()
+
+    local ok, queueError = queueConnection(
+        node,
+        server,
+        nil
+    )
+
+    if not ok then
+        return nil, queueError
+    end
+
+    return makeHandle(client)
+end
+
+function unix.unlink(path)
+    local normalized, err = normalize(path)
+
+    if not normalized then
+        return nil, err
+    end
+
+    local node = nodes[normalized]
+
+    if not node then
+        return nil, "ENOENT"
+    end
+
+    node.unlinked = true
+    nodes[normalized] = nil
+
+    return true
+end
+
+function unix.getNode(path)
+    local normalized = normalize(path)
+    if not normalized then return nil end
+
+    return nodes[normalized]
+end
+
+function unix.getPending(fd)
+    local fdo, err = getFD(fd)
+    if not fdo then return nil, err end
+
+    local node = fdo.socket.node
+
+    if not node then return nil, "EINVAL" end
+
+    return #node.pending
+end
+
+kernel.log("Unix socket subsystem loaded")

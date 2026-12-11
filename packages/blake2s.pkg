@@ -7,6 +7,12 @@
     ],
     "dependencies": [],
     "version": "1.0.0",
-    "hash": "4193c27a6b98ed75bfcaaddc3e21f967",
-    "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/blake2s.tar.gz"
+    "tarball": "http://localhost:8000/packages/raw/blake2s.tar",
+    "tarball_hash": "812788312f5adaf4000f1b3a00ac6458",
+    "gz": "http://localhost:8000/packages/raw/blake2s.tar.gz",
+    "gz_hash": "81e8cd7a2fd6be8d4509c08193ec761d",
+    "zstd": "http://localhost:8000/packages/raw/blake2s.tar.zst",
+    "zstd_hash": "8429e0bb7043bd942be07b21b9f4adab",
+    "lz4": "http://localhost:8000/packages/raw/blake2s.tar.lz4",
+    "lz4_hash": "ffe84d4dbf67b0b6ccba23de156322b5"
 }

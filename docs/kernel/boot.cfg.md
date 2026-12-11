@@ -4,7 +4,7 @@ The /boot/boot.cfg file contains configs for booting
 
 ```
 initPath<String>
-    path that init takes to load the init system (systemd)
+    path that init takes to load the init system
 
 allowGloabalOverwrites<bool>
     allow modifying of gloabal env (usually for debug purposes)

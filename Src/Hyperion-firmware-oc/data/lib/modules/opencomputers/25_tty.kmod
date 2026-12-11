@@ -1,4 +1,4 @@
-
+--:Minify:--
 local kernel = ...
 local component = kernel.oc.component
 local computer = kernel.oc.computer

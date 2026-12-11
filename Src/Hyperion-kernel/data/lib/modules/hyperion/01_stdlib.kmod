@@ -136,9 +136,8 @@ function type(object, trueType)
             local metatable = oldgetmetatable(object)
             ---@diagnostic disable-next-line: need-check-nil
             if metatable.__type then return metatable.__type end
-        else
-            return "table"
         end
+        return "table"
     end
 end
 
@@ -285,3 +284,31 @@ syscall = makeSyscallProxy()
 
 table.serialize = serialize
 
+function loadfile(filename, mode, env)
+    local ok,fd = pcall(syscall.open,filename,"r")
+    if not ok then
+        return nil, "Could not load file: "..filename
+    end
+
+    local chunk_size = 4096
+    local reader = function()
+        local data = syscall.read(fd, chunk_size)
+        if not data or #data == 0 then
+            return nil
+        end
+        return data
+    end
+
+    local fn, load_err = load(reader, "@" .. filename, mode, env)
+    syscall.close(fd)
+
+    return fn, load_err
+end
+
+function dofile(filename)
+    local fn, err = loadfile(filename)
+    if not fn then
+        error(err, 2)
+    end
+    return fn()
+end

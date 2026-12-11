@@ -44,15 +44,31 @@ end
 local l1f,l1d,l2,ops={},{},{},0
 
 local function findClosest(tbl, target)
+    local tr = math.floor(target / 65536) % 256
+    local tg = math.floor(target / 256) % 256
+    local tb = target % 256
+
     local closest = nil
     local smallestDiff = math.huge
 
-    for k, _ in pairs(tbl) do
-        if k==target then return k end
-        local diff = math.abs(k - target)
+    for color, index in pairs(tbl) do
+        local r = math.floor(color / 65536) % 256
+        local g = math.floor(color / 256) % 256
+        local b = color % 256
+
+        local dr = tr - r
+        local dg = tg - g
+        local db = tb - b
+
+        local diff = dr * dr + dg * dg + db * db
+
         if diff < smallestDiff then
             smallestDiff = diff
-            closest = k
+            closest = index
+        end
+
+        if diff == 0 then
+            break
         end
     end
 
@@ -88,10 +104,8 @@ local function aprox(c24)
         return l1d[c24]
     end
 
-    local closestKey = findClosest(iplt, c24)
-    if not closestKey then return nil end
-
-    local value = iplt[closestKey]
+    local value = findClosest(iplt, c24)
+    if value == nil then return nil end
 
     l1d[c24] = value
     l1f[c24] = 1
@@ -99,7 +113,17 @@ local function aprox(c24)
     return value
 end
 
+
+local limit = 16
+local cachedFBS = {}
+local cacheOrder = {}
+
 local function splitFramebufferToStrings(fb, w)
+    if cachedFBS[fb] then
+        return cachedFBS[fb]
+    end
+
+    w = w or fb.w or fb.width
     local rows = {}
 
     for i = 1, #fb, w do
@@ -113,6 +137,16 @@ local function splitFramebufferToStrings(fb, w)
             end
         end
         table.insert(rows, table.concat(row_chars))
+    end
+
+    if limit>0 then
+        while #cacheOrder>=limit do
+            local oldest=table.remove(cacheOrder,1)
+            cachedFBS[oldest]=nil
+        end
+
+        cachedFBS[fb]=rows
+        table.insert(cacheOrder,fb)
     end
 
     return rows
@@ -150,6 +184,27 @@ local function creategfx(term, id)
         end,
         gpixel=function(x,y)
             return term.getPixel(x,y)
+        end,
+        preloadFB=function(fb,w)
+            splitFramebufferToStrings(fb,w)
+            return true
+        end,
+        setFBCacheLimit=function(newLimit)
+            newLimit=tonumber(newLimit)
+            if not newLimit or newLimit~=newLimit then
+                return limit
+            end
+            limit=math.max(0,math.floor(newLimit))
+
+            while #cacheOrder>limit do
+                local oldest=table.remove(cacheOrder,1)
+                cachedFBS[oldest]=nil
+            end
+
+            return limit
+        end,
+        getCacheSize=function()
+            return #cacheOrder
         end,
         drawFB=function(x,y,fb,w)
             local f=splitFramebufferToStrings(fb,w)

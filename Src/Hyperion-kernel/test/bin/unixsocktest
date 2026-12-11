@@ -1,0 +1,132 @@
+ local address = "unix://tmp/unixsocket-test.sock"
+
+local function check(name, result, expected)
+    if result == expected then
+        print("[PASS] " .. name)
+        return true
+    end
+
+    print("[FAIL] " .. name)
+    print("  Expected: " .. tostring(expected))
+    print("  Got:      " .. tostring(result))
+    return false
+end
+
+local function fail(message)
+    print("[FAIL] " .. message)
+    return false
+end
+
+print("Unix socket test")
+print("----------------")
+
+-- Create server socket
+local server = syscall.socket("unix", "stream")
+
+if not server then
+    return fail("Could not create server socket")
+end
+
+print("[PASS] Created server socket")
+
+-- Bind server
+local ok, err = syscall.bind(server, address)
+
+if not ok then
+    syscall.sockshutdown(server)
+    return fail("bind: " .. tostring(err))
+end
+
+print("[PASS] Bound server socket")
+
+-- Listen
+ok, err = syscall.listen(server, 4)
+
+if not ok then
+    syscall.sockshutdown(server)
+    return fail("listen: " .. tostring(err))
+end
+
+print("[PASS] Listening")
+
+-- Create client
+local client = syscall.socket("unix", "stream")
+
+if not client then
+    syscall.sockshutdown(server)
+    return fail("Could not create client socket")
+end
+
+print("[PASS] Created client socket")
+
+-- Connect
+ok, err = syscall.connect(client, address)
+
+if not ok then
+    syscall.sockshutdown(client)
+    syscall.sockshutdown(server)
+    return fail("connect: " .. tostring(err))
+end
+
+print("[PASS] Client connected")
+
+-- Accept
+local accepted, acceptErr = syscall.accept(server)
+
+if not accepted then
+    syscall.sockshutdown(client)
+    syscall.sockshutdown(server)
+    return fail("accept: " .. tostring(acceptErr))
+end
+
+print("[PASS] Accepted client")
+
+-- Client -> server
+local message = "hello from client"
+
+local sent, sendErr = syscall.send(client, message)
+
+if sent ~= #message then
+    return fail("client send: " .. tostring(sendErr or sent))
+end
+
+print("[PASS] Client sent data")
+
+local received = syscall.recv(accepted, #message)
+
+if not check("Server received client data", received, message) then
+    return false
+end
+
+-- Server -> client
+message = "hello from server"
+
+sent, sendErr = syscall.send(accepted, message)
+
+if sent ~= #message then
+    return fail("server send: " .. tostring(sendErr or sent))
+end
+
+print("[PASS] Server sent data")
+
+received = syscall.recv(client, #message)
+
+if not check("Client received server data", received, message) then
+    return false
+end
+
+-- Close server-side connection
+syscall.sockshutdown(accepted)
+
+received = syscall.recv(client, 1024)
+
+if not check("Client received EOF", received, "") then
+    return false
+end
+
+-- Cleanup
+syscall.sockshutdown(client)
+syscall.sockshutdown(server)
+
+print("----------------")
+print("Unix socket tests completed")

@@ -1,0 +1,37 @@
+--:Minify:--
+local function scale(fb, w, h)
+    local src_w = fb.w
+    local src_h = fb.h
+
+    if not src_w or not src_h or src_w <= 0 or src_h <= 0 then
+        return nil, "Invalid source framebuffer dimensions"
+    end
+
+    if w <= 0 or h <= 0 then
+        return nil, "Invalid target dimensions"
+    end
+
+    local out = {
+        w = w,
+        h = h
+    }
+
+    for y = 0, h - 1 do
+        local src_y = math.floor(y * src_h / h)
+
+        for x = 0, w - 1 do
+            local src_x = math.floor(x * src_w / w)
+
+            local src_index = src_y * src_w + src_x + 1
+            local dst_index = y * w + x + 1
+
+            out[dst_index] = fb[src_index] or 0
+        end
+    end
+
+    return out
+end
+
+return {
+    scale=scale
+}

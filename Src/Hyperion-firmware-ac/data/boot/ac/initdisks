@@ -1,112 +1,190 @@
+--:Minify:--!lz4*
+
 local args = {...}
 local apis = args[1]
 local bootdrive = args[2]
 local bootaddr = args[3]
+
 local disks = {}
 local internal = {}
 
 local function createDisk(id, hw)
     local disk = {
-        address = id,
-        isReadOnly = function() return hw.isReadOnly() end
+        address = id
     }
-    
-    function disk:spaceUsed() return hw.spaceUsed() end
-    function disk:spaceTotal() return hw.spaceTotal() end
+
+    function disk.isReadOnly()
+        return false
+    end
+
+    function disk:spaceUsed(path)
+        return hw:spaceUsed(path or "/")
+    end
+
+    function disk:spaceTotal()
+        return hw.totalCapacityBytes
+    end
+
+    function disk:exists(path)
+        return self:type(path) ~= nil
+    end
 
     function disk:list(path)
-        if not hw.exists(path) or not hw.isDirectory(path) then
+        path = path or "/"
+
+        if not hw.directoryExists(path) then
             return nil, "not directory"
         end
+
         return hw.list(path)
     end
 
     function disk:fileExists(path)
-        return hw.exists(path) and not hw.isDirectory(path)
+        return hw:fileExists(path)
     end
 
     function disk:directoryExists(path)
-        return hw.exists(path) and hw.isDirectory(path)
+        return hw:directoryExists(path)
     end
 
     function disk:type(path)
-        if not hw.exists(path) then
-            return nil
-        elseif hw.isDirectory(path) then
+        if hw.directoryExists(path) then
             return "directory"
-        else
+        elseif hw.fileExists(path) then
             return "file"
         end
+
+        return nil
     end
 
     function disk:makeDirectory(path)
-        hw.makeDirectory(path)
+        return hw:makeDirectory(path)
     end
 
     function disk:remove(path)
-        if hw.exists(path) then hw.remove(path) end
+        if self:exists(path) then
+            return hw:delete(path)
+        end
     end
 
-    function disk:setLabel(label) hw.setLabel(label) end
-    function disk:getLabel() return hw.getLabel() end
+    function disk:rename(src, dest)
+        return hw:move(src, dest)
+    end
+
+    function disk:setLabel(label)
+        error("EPERM")
+    end
+
+    function disk:getLabel()
+        return tostring(id)
+    end
 
     function disk:attributes(path)
+        local kind = self:type(path)
+
+        if not kind then
+            return nil
+        end
+
         return {
-            size = hw.size(path),
-            isDir = hw.isDirectory(path),
-            isReadOnly = hw.isReadOnly(),
-            modified = hw.lastModified(path),
-            created = hw.lastModified(path)
+            size = kind == "file" and hw:spaceUsed(path) or 0,
+            isDir = kind == "directory",
+            isReadOnly = self:isReadOnly(),
+            modified = nil,
+            created = nil
         }
     end
 
     function disk:open(path, mode)
-        local fd = hw.open(path, mode)
+        mode = mode or "r"
+
+        local fd = hw:open(path, mode)
 
         if not fd then
-            local dir = path:match("^(.*)/[^/]+$")
+            -- Only create parent directories for modes that can create files.
+            if mode:sub(1, 1) == "w" or mode:sub(1, 1) == "a" then
+                local dir = path:match("^(.*)/[^/]+$")
 
-            if dir and not hw.exists(dir) then
-                local ok, err = hw.makeDirectory(dir)
-                if not ok then
-                    return nil, err or "could not create parent directory"
+                if dir and dir ~= "" and not hw:directoryExists(dir) then
+                    local ok, err = hw:makeDirectory(dir)
+
+                    if ok == false then
+                        return nil, err or "could not create parent directory"
+                    end
                 end
+
+                fd = hw:open(path, mode)
             end
 
-            fd = hw.open(path, mode)
             if not fd then
                 return nil, "file not found or access denied"
             end
         end
 
-        return {
-            read = function(num) return hw.read(fd, num) end,
-
-            readAll = function()
-                local data = {}
-                while true do
-                    local chunk = hw.read(fd, math.huge)
-                    if not chunk then break end
-                    data[#data + 1] = chunk
-                end
-                return table.concat(data)
-            end,
-
-            write = function(data) return hw.write(fd, data) end,
-            seek = function(whence, offset)
-                return hw.seek(fd, whence, offset)
-            end,
-
-            flush = function()
-                hw.close(fd)
-                fd = hw.open(path, mode)
-            end,
-
-            close = function()
-                hw.close(fd)
-                fd = nil
-            end
+        local handle = {
+            closed = false
         }
+
+        local function checkOpen()
+            if handle.closed then
+                return nil, "file is closed"
+            end
+
+            return true
+        end
+
+        function handle:read(count)
+            if not checkOpen() then
+                return nil, "file is closed"
+            end
+
+            return fd:read(count or 1)
+        end
+
+        function handle:readAll()
+            if not checkOpen() then
+                return nil, "file is closed"
+            end
+
+            return fd:read(-1)
+        end
+
+        function handle:write(data)
+            if not checkOpen() then
+                return nil, "file is closed"
+            end
+
+            fd:write(tostring(data))
+            return true
+        end
+
+        function handle:seek(whence, offset)
+            if not checkOpen() then
+                return nil, "file is closed"
+            end
+
+            return fd:seek(whence or "start", offset or 0)
+        end
+
+        function handle:flush()
+            if not checkOpen() then
+                return nil, "file is closed"
+            end
+
+            return fd:flush()
+        end
+
+        function handle:close()
+            if not checkOpen() then
+                return nil, "file is closed"
+            end
+
+            fd:close()
+            handle.closed = true
+            return true
+        end
+
+        return handle
     end
 
     return disk
@@ -116,21 +194,34 @@ internal["$"] = createDisk("$", bootdrive)
 
 local function refresh()
     disks = {}
-    for addr in apis.component.list("filesystem") do
+
+    for addr in apis.component:list("filesystem") do
         if addr ~= bootaddr then
-            disks[addr] = createDisk(addr, apis.component.proxy(addr))
+            disks[addr] = createDisk(
+                addr,
+                apis.component:proxy(addr)
+            )
         end
     end
 end
 
 local function iter()
     refresh()
+
     local combined = {}
 
-    for id, obj in pairs(internal) do combined[id] = obj end
-    for id, obj in pairs(disks) do combined[id] = obj end
+    for id, obj in pairs(internal) do
+        combined[id] = obj
+    end
+
+    for id, obj in pairs(disks) do
+        combined[id] = obj
+    end
 
     return pairs(combined)
 end
 
-return {refresh = refresh, list = iter}
+return {
+    refresh = refresh,
+    list = iter
+}

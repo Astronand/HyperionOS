@@ -230,7 +230,6 @@ function sys.getTask(pid)
         siblings = siblings,
         parent   = task.parent.pid,
         cwd      = task.cwd,
-        term     = task.term,
     }
 end
 

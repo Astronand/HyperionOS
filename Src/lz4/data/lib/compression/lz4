@@ -1,0 +1,9 @@
+--:Minify:--
+local lib={magic="\4\34\77\24"}
+lib.compress=function(data)
+    return syscall.compressLZ4(data)
+end
+lib.decompress=function(data)
+    return syscall.decompressLZ4(data)
+end
+return lib

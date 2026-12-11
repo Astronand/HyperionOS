@@ -7,6 +7,12 @@
     ],
     "dependencies": [],
     "version": "1.0.0",
-    "hash": "85daa009881b6be44b84b3641138670a",
-    "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/bit32.tar.gz"
+    "tarball": "http://localhost:8000/packages/raw/bit32.tar",
+    "tarball_hash": "ae468e25e6160ab849e02ce5490ccecb",
+    "gz": "http://localhost:8000/packages/raw/bit32.tar.gz",
+    "gz_hash": "0f31d874a1d8ca0f79d3a79f12aaedd3",
+    "zstd": "http://localhost:8000/packages/raw/bit32.tar.zst",
+    "zstd_hash": "956815f24da37b7a1a9aa1dc18b8c000",
+    "lz4": "http://localhost:8000/packages/raw/bit32.tar.lz4",
+    "lz4_hash": "b64f624e5242139e4cae442cd03baae6"
 }

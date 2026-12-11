@@ -4,6 +4,12 @@
     "authors": [],
     "dependencies": [],
     "version": "0.0.0",
-    "hash": "306acf9f483dba3eaff018899d6c20cb",
-    "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Hyperion-firmware-luamt.tar.gz"
+    "tarball": "http://localhost:8000/packages/raw/Hyperion-firmware-luamt.tar",
+    "tarball_hash": "c467e6c38d2c7a6a1d32898beabbd0c0",
+    "gz": "http://localhost:8000/packages/raw/Hyperion-firmware-luamt.tar.gz",
+    "gz_hash": "373b092e69a6cc4f88bf57812e63abd6",
+    "zstd": "http://localhost:8000/packages/raw/Hyperion-firmware-luamt.tar.zst",
+    "zstd_hash": "158bbaa4550342794d7cee90bf3afe11",
+    "lz4": "http://localhost:8000/packages/raw/Hyperion-firmware-luamt.tar.lz4",
+    "lz4_hash": "7b5c32d10497334d5a7b3396ca0ddcf7"
 }

@@ -1,4 +1,4 @@
---:Minify:--
+--:Minify:--!lz4
 local BOOT_DRIVE_PATH = ({...})[1] or "/$"
 ---@diagnostic disable-next-line: undefined-global
 local lterm = term

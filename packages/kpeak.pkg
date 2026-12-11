@@ -9,6 +9,12 @@
         "rootkit"
     ],
     "version": "1.0.0",
-    "hash": "cae9b7959210a1ea4547b96061a60411",
-    "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/kpeak.tar.gz"
+    "tarball": "http://localhost:8000/packages/raw/kpeak.tar",
+    "tarball_hash": "cb3c8614c926769160ddfc954b1c63ab",
+    "gz": "http://localhost:8000/packages/raw/kpeak.tar.gz",
+    "gz_hash": "366c8a33c102bd7a53ab0f4e70242e85",
+    "zstd": "http://localhost:8000/packages/raw/kpeak.tar.zst",
+    "zstd_hash": "6a16b4617842a8def01ab3ad9200ff23",
+    "lz4": "http://localhost:8000/packages/raw/kpeak.tar.lz4",
+    "lz4_hash": "990daa957e019a85e5b868375f9d60f8"
 }
