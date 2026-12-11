@@ -121,23 +121,67 @@ local split = function(str, delim, maxResultCountOrNil)
     return rv
 end
 
+function kernel.parseINI(str)
+    local conf = {}
+    local section = nil
+
+    local function convert(value)
+        if value == "true" then
+            return true
+        elseif value == "false" then
+            return false
+        end
+
+        local number = tonumber(value)
+        if number ~= nil then
+            return number
+        end
+
+        return value
+    end
+
+    for line in str:gmatch("[^\r\n]+") do
+        -- trim whitespace
+        line = line:match("^%s*(.-)%s*$")
+
+        -- skip empty lines and comments
+        if line ~= "" and not line:match("^[;#]") then
+            -- section
+            local sec = line:match("^%[(.-)%]$")
+
+            if sec then
+                section = sec
+                conf[section] = conf[section] or {}
+            else
+                -- key=value
+                local key, value = line:match("^(.-)=(.*)$")
+
+                if key then
+                    key = key:match("^%s*(.-)%s*$")
+                    value = value:match("^%s*(.-)%s*$")
+
+                    value = convert(value)
+
+                    if section then
+                        conf[section][key] = value
+                    else
+                        conf[key] = value
+                    end
+                end
+            end
+        end
+    end
+
+    return conf
+end
+
 if not ifs.isFile("/boot/boot.cfg") then
     kernel.log("First boot detected writing boot.cfg", "INFO", 0x00FF00)
     ifs.writeAllText("/boot/boot.cfg",ifs.readAllText("/boot/safeboot.cfg"))
     kernel.firstBoot=true
 end
 
-local initCfgFunc, err = load(ifs.readAllText("/boot/boot.cfg"), "@boot.cfg")
-if not initCfgFunc then
-    kernel.PANIC("Failed to load /boot/boot.cfg: "..tostring(err))
-end
-
----@diagnostic disable-next-line: param-type-mismatch
-local initCfgStatus, config = pcall(initCfgFunc)
-if not initCfgStatus then
-    kernel.PANIC("Error in /boot/boot.cfg: "..tostring(config))
-end
-kernel.config = config
+kernel.config = kernel.parseINI(ifs.readAllText("/boot/boot.cfg"))
 
 local skip=false
 local mounted={}
@@ -999,6 +1043,7 @@ kernel.log("Running modules")
 for _,p in ipairs(modules) do
     for _,v in ipairs(p) do
         kernel.loadingModule=v
+        kernel.process=v
         EFI:yield()
         if not kernel.denied[v] then
             if kernel.config.showModLoad then kernel.log("Loading module "..v, "DBUG", 0x00FFFF) end
@@ -1018,6 +1063,7 @@ for _,p in ipairs(modules) do
         end
     end
 end
+kernel.process="kernel"
 
 for i=1, #kernel.runhooks do
     local ok,err = xpcall(kernel.runhooks[i], debug.traceback)

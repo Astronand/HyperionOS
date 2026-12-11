@@ -32,7 +32,7 @@ local function wrap(lib)
 end
 
 local function modulepath(module)
-    return module:gsub("%.([^%.]+)$", "/%1")
+    return module:gsub("%.", "/")
 end
 
 local function require(module, ...)

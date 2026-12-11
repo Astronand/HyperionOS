@@ -137,7 +137,6 @@ local spm = function(...)
             print("  -i, --info       Show remote package information")
             print("  -s, --source     Download source without minifying")
             print("  -r, --required   Skip optional dependencies")
-            print("  -d, --dev        Use os developer repositories instead of release")
             print("      --overwrite  Overwrite modified files")
             print("      --clean      Force reinstallation")
             print("")
@@ -201,7 +200,6 @@ local spm = function(...)
             print("  -u, --upgrade    Upgrade installed packages")
             print("  -r, --required   Skip optional dependencies")
             print("  -s, --source     Download source without minifying")
-            print("  -d, --dev        Use os developer repositories instead of release")
             print("")
             print("Query Options:")
             print("  -i, --info       Show package information")
@@ -281,12 +279,6 @@ local spm = function(...)
             "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/spm.json\n" ..
             "http://localhost:8000/spm.json"
         )
-
-        fs.writeAllText(
-            "etc/spm/dev.list",
-            "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/1.2-dev/spm.json\n" ..
-            "http://localhost:8000/spm.json"
-        )
     end
 
     if not fs.exists("var/spm/") or not fs.exists("etc/spm/") then
@@ -323,11 +315,6 @@ local spm = function(...)
 
     local sourcelist = string.split(
         fs.readAllText("etc/spm/sources.list"),
-        "\n"
-    )
-
-    local devlist = string.split(
-        fs.readAllText("etc/spm/dev.list"),
         "\n"
     )
 
@@ -589,20 +576,20 @@ local spm = function(...)
                 else
                     ret[i] = code
                 end
+
+                -- Compression
+                if header ~= "--:Minify:--!lz4" then
+
+                    local ok, compressed = pcall(syscall.compressLZ4, ret[i])
+
+                    if ok and compressed then
+                        ret[i] = compressed
+                    elseif not ok then
+                        w("Failed to LZ4 compress " .. i .. ":\n" .. tostring(compressed))
+                    end
+                end
             else
                 ret[i] = v
-            end
-
-            -- Compression
-            if header ~= "--:Minify:--!lz4" then
-
-                local ok, compressed = pcall(syscall.compressLZ4, ret[i])
-
-                if ok and compressed then
-                    ret[i] = compressed
-                elseif not ok then
-                    w("Failed to LZ4 compress " .. i .. ":\n" .. tostring(compressed))
-                end
             end
         end
 
@@ -873,14 +860,8 @@ local spm = function(...)
 
             repodb = {}
 
-            if cloptions.d then
-                for _, v in ipairs(getRepos(devlist)) do
-                    repodb[#repodb + 1] = v
-                end
-            else
-                for _, v in ipairs(getRepos(sourcelist)) do
-                    repodb[#repodb + 1] = v
-                end
+            for _, v in ipairs(getRepos(sourcelist)) do
+                repodb[#repodb + 1] = v
             end
 
             w("Writing new data...")

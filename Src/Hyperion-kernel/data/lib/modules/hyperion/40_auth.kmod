@@ -174,7 +174,6 @@ end
 
 local passwdFile = getFile("/etc/passwd")
 local shadowFile = getFile("/etc/shadow")
-kernel.log(shadowFile)
 
 local passwdLines = string.split(passwdFile, "\n")
 local shadowLines = string.split(shadowFile, "\n")

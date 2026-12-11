@@ -16,6 +16,7 @@ PACKAGE_DIR = PACKAGE_ROOT / "raw"
 
 # Main repo
 API_ROOT = "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main"
+DEV_ROOT = "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/1.2-dev"
 
 # Local repo
 # API_ROOT = "http://localhost:8000"
@@ -277,7 +278,9 @@ def update_spm():
         with open(pkg, "r", encoding="utf-8") as file:
             metadata = json.load(file)
 
-        packages[metadata["id"]] = (
+        package_id = metadata["id"]
+
+        packages[package_id] = (
             f"{API_ROOT}/packages/{pkg.name}"
         )
 

@@ -5,6 +5,21 @@ function ini.parse(str)
     local config = {}
     local section = nil
 
+    local function convert(value)
+        if value == "true" then
+            return true
+        elseif value == "false" then
+            return false
+        end
+
+        local number = tonumber(value)
+        if number ~= nil then
+            return number
+        end
+
+        return value
+    end
+
     for line in str:gmatch("[^\r\n]+") do
         -- trim whitespace
         line = line:match("^%s*(.-)%s*$")
@@ -13,15 +28,19 @@ function ini.parse(str)
         if line ~= "" and not line:match("^[;#]") then
             -- section
             local sec = line:match("^%[(.-)%]$")
+
             if sec then
                 section = sec
                 config[section] = config[section] or {}
             else
                 -- key=value
                 local key, value = line:match("^(.-)=(.*)$")
+
                 if key then
                     key = key:match("^%s*(.-)%s*$")
                     value = value:match("^%s*(.-)%s*$")
+
+                    value = convert(value)
 
                     if section then
                         config[section][key] = value
