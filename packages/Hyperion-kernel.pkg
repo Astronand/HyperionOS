@@ -9,11 +9,11 @@
     "dependencies": [],
     "version": "1.2.5",
     "tarball": "http://localhost:8000/packages/raw/Hyperion-kernel.tar",
-    "tarball_hash": "0d5c2eb9c855dbb59669bd7d0a71380f",
+    "tarball_hash": "74cca452a1951e6b8bd842db673c1e57",
     "gz": "http://localhost:8000/packages/raw/Hyperion-kernel.tar.gz",
-    "gz_hash": "4d440f8932f4d7e63f9df930fe4b4d66",
+    "gz_hash": "50a84d6b571d78d584ec8d629281914c",
     "zstd": "http://localhost:8000/packages/raw/Hyperion-kernel.tar.zst",
-    "zstd_hash": "47b7b3337f461ebffeefa12899e5bba3",
+    "zstd_hash": "4218198371e4f1fa718dbf9f1e0844e8",
     "lz4": "http://localhost:8000/packages/raw/Hyperion-kernel.tar.lz4",
-    "lz4_hash": "0a3d0364912381965d739ccb30321c15"
+    "lz4_hash": "1346f95d9f0097fcac2d255f6b218871"
 }

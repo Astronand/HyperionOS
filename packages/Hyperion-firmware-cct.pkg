@@ -8,11 +8,11 @@
     "dependencies": [],
     "version": "1.3.0",
     "tarball": "http://localhost:8000/packages/raw/Hyperion-firmware-cct.tar",
-    "tarball_hash": "e810ebf5ca8109224a451912b76114ad",
+    "tarball_hash": "2542b67a18de72faad799565c6eb7cda",
     "gz": "http://localhost:8000/packages/raw/Hyperion-firmware-cct.tar.gz",
-    "gz_hash": "e2457d350fca46afbba983a41180e97e",
+    "gz_hash": "0fda7cc2fd5c25447b25cca545db542a",
     "zstd": "http://localhost:8000/packages/raw/Hyperion-firmware-cct.tar.zst",
-    "zstd_hash": "c946da184931ac19e16ed9d32cf3b1da",
+    "zstd_hash": "5fa886a2f280220ea7d82554ef9f43ab",
     "lz4": "http://localhost:8000/packages/raw/Hyperion-firmware-cct.tar.lz4",
-    "lz4_hash": "d5a8ee04145eaf84c8c7a945e30aaed1"
+    "lz4_hash": "8afccc3ac485239a1665103ba6e19c02"
 }
