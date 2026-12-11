@@ -13,12 +13,12 @@
         "~minify"
     ],
     "version": "1.0.0",
-    "tarball": "http://localhost:8000/packages/raw/spm.tar",
-    "tarball_hash": "bfc04564f82fa7b1be0d8c0d69d8f38b",
-    "gz": "http://localhost:8000/packages/raw/spm.tar.gz",
-    "gz_hash": "dff1178a6c466a6e18f5fc1606fecdb4",
-    "zstd": "http://localhost:8000/packages/raw/spm.tar.zst",
-    "zstd_hash": "703a8fdc9817ae2ca723e0871c5f4a2a",
-    "lz4": "http://localhost:8000/packages/raw/spm.tar.lz4",
-    "lz4_hash": "bd66d4f3b7d4fe2307a1a9cd98b187a2"
+    "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/spm.tar",
+    "tarball_hash": "4aaed2f25bc18e4b1dde5b31b1d1c851",
+    "gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/spm.tar.gz",
+    "gz_hash": "40413521de1c22d098fbbf7976f64692",
+    "zstd": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/spm.tar.zst",
+    "zstd_hash": "22be7150c1955d74cf8bd4669e5bab40",
+    "lz4": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/spm.tar.lz4",
+    "lz4_hash": "f86df63373798c028ca28aefc5cd3908"
 }

@@ -9,12 +9,12 @@
         "LibDeflate"
     ],
     "version": "1.0.0-release",
-    "tarball": "http://localhost:8000/packages/raw/zlib.tar",
+    "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/zlib.tar",
     "tarball_hash": "7e3a15546d9a53f4d32b07c822c059f0",
-    "gz": "http://localhost:8000/packages/raw/zlib.tar.gz",
+    "gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/zlib.tar.gz",
     "gz_hash": "a11fe796d6183c0c0cd0d19e33582246",
-    "zstd": "http://localhost:8000/packages/raw/zlib.tar.zst",
+    "zstd": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/zlib.tar.zst",
     "zstd_hash": "3ee23ca0d9bf5c5b3d9a421950b54f53",
-    "lz4": "http://localhost:8000/packages/raw/zlib.tar.lz4",
+    "lz4": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/zlib.tar.lz4",
     "lz4_hash": "17752322d42d91c11952a1820b3a7231"
 }
