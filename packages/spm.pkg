@@ -7,19 +7,18 @@
     ],
     "dependencies": [
         "tar",
-        "~deflate",
         "json",
-        "~minify",
         "bit32",
-        "Hyperion-core"
+        "Hyperion-core",
+        "~minify"
     ],
     "version": "1.0.0",
     "tarball": "http://localhost:8000/packages/raw/spm.tar",
-    "tarball_hash": "4c819b971446dab64f5b62ef0494f11f",
+    "tarball_hash": "bfc04564f82fa7b1be0d8c0d69d8f38b",
     "gz": "http://localhost:8000/packages/raw/spm.tar.gz",
-    "gz_hash": "556af381a9024df78f52bb3964534595",
+    "gz_hash": "dff1178a6c466a6e18f5fc1606fecdb4",
     "zstd": "http://localhost:8000/packages/raw/spm.tar.zst",
-    "zstd_hash": "cc464208631cf72b66f0c07678552727",
+    "zstd_hash": "703a8fdc9817ae2ca723e0871c5f4a2a",
     "lz4": "http://localhost:8000/packages/raw/spm.tar.lz4",
-    "lz4_hash": "771c2b42b5ec834bafcc4c6dbf863e03"
+    "lz4_hash": "bd66d4f3b7d4fe2307a1a9cd98b187a2"
 }
