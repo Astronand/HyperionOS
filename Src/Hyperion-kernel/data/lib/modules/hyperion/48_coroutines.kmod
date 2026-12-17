@@ -1,0 +1,302 @@
+--:Minify:--
+local kernel=...
+local native=coroutine
+kernel.coroutine=native
+local hpv=kernel.hpv
+
+local pack=table.pack
+local unpack=table.unpack
+
+local pause=hpv.pause or hpv.stop
+local resume=hpv.resume or hpv.cont
+
+local api={}
+
+local mt={
+    __type="thread",
+    __tostring=function(co)
+        return "thread: "..tostring(co.pid)
+    end,
+    __gc=function(co)
+        if co.pid and co.status~="dead" then
+            kernel.hpv.kill(co.pid,true)
+            co.status="dead"
+        end
+    end
+}
+
+local function isVCo(co)
+    return type(co,true)=="table" and (getmetatable(co) and getmetatable(co).__type=="thread")
+end
+
+local function currentTask()
+    return kernel.currentTask
+end
+
+local function switchOut()
+    return native.yield()
+end
+
+-- Create virtual coroutine task.
+function api.create(fn)
+    if type(fn)~="function" then
+        error("function expected",2)
+    end
+
+    local co=setmetatable({
+        pid=nil,
+        status="suspended",
+        args=pack(),
+        ret=pack(),
+        parent=nil,
+        error=nil
+    },mt)
+
+    local function runner()
+        local task=currentTask()
+        task.isvcoro=co
+
+        co.status="running"
+
+        local result=pack(xpcall(
+            fn,
+            debug.traceback,
+            unpack(co.args,1,co.args.n)
+        ))
+
+        if result[1] then
+            co.ret=pack(unpack(result,2,result.n))
+            co.error=nil
+        else
+            co.error=result[2]
+            co.ret=pack()
+        end
+
+        co.status="dead"
+
+        -- Wake the parent when the coroutine finishes.
+        if co.parent then
+            local parent=co.parent
+            co.parent=nil
+            resume(parent)
+        end
+    end
+
+    local id=hpv.spawn(
+        runner,
+        "coroutine@"..tostring(math.random(0,0xFFFF)),
+        nil,
+        nil
+    )
+
+    if not id then
+        return nil,"failed to spawn coroutine"
+    end
+
+    co.pid=id
+
+    local task=kernel.tasks[tostring(id)]
+
+    if not task then
+        hpv.kill(id,true)
+        return nil,"coroutine task not found"
+    end
+
+    task.isvcoro=co
+
+    -- Prevent execution until the first resume().
+    local ok,err=pause(id)
+
+    if ok==false then
+        hpv.kill(id,true)
+        return nil,err or "failed to suspend coroutine"
+    end
+
+    return co
+end
+
+-- Resume virtual or native coroutine.
+function api.resume(co,...)
+    if not isVCo(co) then
+        return native.resume(co,...)
+    end
+
+    if co.status=="dead" then
+        return false,"cannot resume dead coroutine"
+    end
+
+    if co.status=="running" then
+        return false,"cannot resume running coroutine"
+    end
+
+    local parent=currentTask()
+
+    if not parent then
+        return false,"no current task"
+    end
+
+    if parent.pid==co.pid then
+        return false,"cannot resume current coroutine"
+    end
+
+    co.args=pack(...)
+    co.ret=pack()
+    co.error=nil
+    co.parent=parent.pid
+    co.status="running"
+
+    -- Wake child.
+    local ok,err=resume(co.pid)
+
+    if ok==false then
+        co.parent=nil
+        co.status="suspended"
+        return false,err or "failed to resume coroutine"
+    end
+
+    -- Suspend parent until child yields or exits.
+    local stopped,stopErr=pause(parent.pid)
+
+    if stopped==false then
+        return false,stopErr or "failed to suspend parent"
+    end
+
+    switchOut()
+
+    -- Parent has been resumed by the child.
+    if co.error then
+        return false,co.error
+    end
+
+    return true,unpack(co.ret,1,co.ret.n)
+end
+
+-- Yield virtual or native coroutine.
+function api.yield(...)
+    local task=currentTask()
+    local co=task.isvcoro
+
+    if not co then
+        return native.yield(...)
+    end
+
+    if not co.parent then
+        error("attempt to yield from outside a coroutine",2)
+    end
+
+    local parent=co.parent
+
+    co.ret=pack(...)
+    co.status="suspended"
+    co.parent=nil
+
+    -- Wake parent and suspend this coroutine.
+    local ok,err=resume(parent)
+
+    if ok==false then
+        error(err or "failed to resume parent",2)
+    end
+
+    local stopped,stopErr=pause(task.pid)
+
+    if stopped==false then
+        error(stopErr or "failed to suspend coroutine",2)
+    end
+
+    switchOut()
+
+    -- We have been resumed again.
+    co.status="running"
+
+    return unpack(co.args,1,co.args.n)
+end
+
+function api.status(co)
+    if isVCo(co) then
+        return co.status
+    end
+
+    return native.status(co)
+end
+
+function api.running()
+    local task=currentTask()
+
+    if task and task.isvcoro then
+        return task.isvcoro,false
+    end
+
+    return native.running()
+end
+
+function api.close(co)
+    if not isVCo(co) then
+        if native.close then
+            return native.close(co)
+        end
+
+        return false,"coroutine.close unavailable"
+    end
+
+    if co.status=="running" then
+        return false,"cannot close a running coroutine"
+    end
+
+    if co.status=="dead" then
+        return false,"cannot close a dead coroutine"
+    end
+
+    local ok,err=hpv.kill(co.pid,true)
+
+    if not ok then
+        return false,err
+    end
+
+    co.status="dead"
+    co.parent=nil
+    co.args=pack()
+    co.ret=pack()
+
+    return true
+end
+
+function api.wrap(fn)
+    local co=api.create(fn)
+
+    if not co then
+        error("failed to create coroutine",2)
+    end
+
+    return function(...)
+        local result=pack(api.resume(co,...))
+
+        if not result[1] then
+            error(result[2],2)
+        end
+
+        return unpack(result,2,result.n)
+    end
+end
+
+function api.isyieldable()
+    local task=currentTask()
+
+    if task and task.isvcoro then
+        return true
+    end
+
+    if native.isyieldable then
+        return native.isyieldable()
+    end
+
+    return false
+end
+
+-- Forward remaining native API functions.
+for k,v in pairs(native) do
+    if api[k]==nil then
+        api[k]=v
+    end
+end
+
+kernel._U.coroutine=api

@@ -1,0 +1,5 @@
+~lz4
+~gzip
+~zlib
+~xz
+~deflate

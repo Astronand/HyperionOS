@@ -8,11 +8,11 @@
     "dependencies": [],
     "version": "1.0.0",
     "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/blake2s.tar",
-    "tarball_hash": "812788312f5adaf4000f1b3a00ac6458",
+    "tarball_hash": "ea6d4b9ff4dd2fce8294171db7f97e26",
     "gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/blake2s.tar.gz",
-    "gz_hash": "81e8cd7a2fd6be8d4509c08193ec761d",
+    "gz_hash": "46f7900063b09207e92f78fcfaeae02b",
     "zstd": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/blake2s.tar.zst",
-    "zstd_hash": "8429e0bb7043bd942be07b21b9f4adab",
+    "zstd_hash": "0df0d7e14df6499853b408093c8ec0e7",
     "lz4": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/blake2s.tar.lz4",
-    "lz4_hash": "ffe84d4dbf67b0b6ccba23de156322b5"
+    "lz4_hash": "3ff2739b8a8a5895b64055af2fe96e4e"
 }

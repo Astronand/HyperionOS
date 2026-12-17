@@ -1,0 +1,222 @@
+
+--:Minify:--
+local floor=math.floor
+local min=math.min
+local max=math.max
+local abs=math.abs
+
+return {
+    new=function(fb)
+        local w,h=fb.w,fb.h
+        local pen={fb=fb,w=w,h=h}
+
+        function pen:pixel(x,y,color)
+            if color==-1 then return end
+
+            x=floor(x+0.5)
+            y=floor(y+0.5)
+
+            if x<1 or x>w or y<1 or y>h then
+                return
+            end
+
+            fb[(y-1)*w+x]=color
+        end
+
+        function pen:getPixel(x,y)
+            x=floor(x+0.5)
+            y=floor(y+0.5)
+
+            if x<1 or x>w or y<1 or y>h then
+                return nil
+            end
+
+            return fb[(y-1)*w+x]
+        end
+
+        function pen:clear(color)
+            local size=w*h
+            color=color or 0
+
+            for i=1,size do
+                fb[i]=color
+            end
+        end
+
+        function pen:line(x1,y1,x2,y2,color)
+            if color==-1 then return end
+
+            x1=floor(x1+0.5)
+            y1=floor(y1+0.5)
+            x2=floor(x2+0.5)
+            y2=floor(y2+0.5)
+
+            local dx=abs(x2-x1)
+            local dy=abs(y2-y1)
+            local sx=x1<x2 and 1 or -1
+            local sy=y1<y2 and 1 or -1
+            local err=dx-dy
+
+            while true do
+                if x1>=1 and x1<=w and y1>=1 and y1<=h then
+                    fb[(y1-1)*w+x1]=color
+                end
+
+                if x1==x2 and y1==y2 then
+                    break
+                end
+
+                local e2=err*2
+
+                if e2>-dy then
+                    err=err-dy
+                    x1=x1+sx
+                end
+
+                if e2<dx then
+                    err=err+dx
+                    y1=y1+sy
+                end
+            end
+        end
+
+        function pen:rect(x1,y1,x2,y2,color)
+            if color==-1 then return end
+
+            x1=floor(x1)
+            y1=floor(y1)
+            x2=floor(x2)
+            y2=floor(y2)
+
+            if x1>x2 then x1,x2=x2,x1 end
+            if y1>y2 then y1,y2=y2,y1 end
+
+            x1=max(1,x1)
+            y1=max(1,y1)
+            x2=min(w,x2)
+            y2=min(h,y2)
+
+            for y=y1,y2 do
+                local i=(y-1)*w+x1
+
+                for x=x1,x2 do
+                    fb[i]=color
+                    i=i+1
+                end
+            end
+        end
+
+        function pen:triangle(a,b,c,color)
+            if color==-1 then return end
+
+            local x1,y1=a.x,a.y
+            local x2,y2=b.x,b.y
+            local x3,y3=c.x,c.y
+
+            local dx1=x3-x2
+            local dy1=y3-y2
+            local dx2=x1-x3
+            local dy2=y1-y3
+            local dx3=x2-x1
+            local dy3=y2-y1
+
+            local area=dx3*(y3-y1)-dy3*(x3-x1)
+            if area==0 then return end
+
+            local xMin=max(1,floor(min(x1,x2,x3)))
+            local xMax=min(w,floor(max(x1,x2,x3))+1)
+            local yMin=max(1,floor(min(y1,y2,y3)))
+            local yMax=min(h,floor(max(y1,y2,y3))+1)
+
+            if xMin>xMax or yMin>yMax then
+                return
+            end
+
+            local sign=area>0 and 1 or -1
+
+            local e1x=-dy1*sign
+            local e1y=dx1*sign
+            local e2x=-dy2*sign
+            local e2y=dx2*sign
+            local e3x=-dy3*sign
+            local e3y=dx3*sign
+
+            local sx=xMin-0.5
+            local sy=yMin-0.5
+
+            local e1=(dx1*(sy-y2)-dy1*(sx-x2))*sign
+            local e2=(dx2*(sy-y3)-dy2*(sx-x3))*sign
+            local e3=(dx3*(sy-y1)-dy3*(sx-x1))*sign
+
+            local rowIndex=(yMin-1)*w+xMin
+
+            for y=yMin,yMax do
+                local v1=e1
+                local v2=e2
+                local v3=e3
+                local i=rowIndex
+
+                for x=xMin,xMax do
+                    if v1>=0 and v2>=0 and v3>=0 then
+                        fb[i]=color
+                    end
+
+                    v1=v1+e1x
+                    v2=v2+e2x
+                    v3=v3+e3x
+                    i=i+1
+                end
+
+                e1=e1+e1y
+                e2=e2+e2y
+                e3=e3+e3y
+                rowIndex=rowIndex+w
+            end
+        end
+
+        function pen:polygon(points,color)
+            if color==-1 then return end
+
+            local n=#points
+            if n<3 then return end
+
+            for i=2,n-1 do
+                self:triangle(points[1],points[i],points[i+1],color)
+            end
+        end
+
+        function pen:blit(src,ox,oy)
+            ox=ox or 0
+            oy=oy or 0
+
+            local sw,sh=src.w,src.h
+
+            local sx=max(1,1-ox)
+            local sy=max(1,1-oy)
+            local ex=min(sw,w-ox)
+            local ey=min(sh,h-oy)
+
+            if sx>ex or sy>ey then
+                return
+            end
+
+            for y=sy,ey do
+                local si=(y-1)*sw+sx
+                local di=(y+oy-1)*w+sx+ox
+
+                for x=sx,ex do
+                    local c=src[si]
+
+                    if c~=-1 then
+                        fb[di]=c
+                    end
+
+                    si=si+1
+                    di=di+1
+                end
+            end
+        end
+
+        return pen
+    end
+}

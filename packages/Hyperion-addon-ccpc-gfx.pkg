@@ -10,11 +10,11 @@
     ],
     "version": "1.0.0",
     "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Hyperion-addon-ccpc-gfx.tar",
-    "tarball_hash": "5672a9cb1b1e193da4bd5ab48af13586",
+    "tarball_hash": "fdf68f9da286f3412ecdf916e8c1fa3a",
     "gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Hyperion-addon-ccpc-gfx.tar.gz",
-    "gz_hash": "b6b9b2abbac3655650ad34ce509df09c",
+    "gz_hash": "bad9e5884da18cbd19508816a3c1078d",
     "zstd": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Hyperion-addon-ccpc-gfx.tar.zst",
-    "zstd_hash": "e052d1282e0ca309bc87cd89bd7c190e",
+    "zstd_hash": "9114bc9085e475287f50477249245672",
     "lz4": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Hyperion-addon-ccpc-gfx.tar.lz4",
-    "lz4_hash": "8129feb86c99abff9542ab620d025363"
+    "lz4_hash": "d704b94ad61d7f1760fbcca2f3960393"
 }

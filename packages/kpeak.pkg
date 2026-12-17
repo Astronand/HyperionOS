@@ -10,11 +10,11 @@
     ],
     "version": "1.0.0",
     "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/kpeak.tar",
-    "tarball_hash": "cb3c8614c926769160ddfc954b1c63ab",
+    "tarball_hash": "6aec18eb87b60fe2bf3bc35afb69a830",
     "gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/kpeak.tar.gz",
-    "gz_hash": "366c8a33c102bd7a53ab0f4e70242e85",
+    "gz_hash": "c7e68f5cfe1ec4034b6aae036a01838e",
     "zstd": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/kpeak.tar.zst",
-    "zstd_hash": "6a16b4617842a8def01ab3ad9200ff23",
+    "zstd_hash": "b738690f25461f64edd7226ccd2dc8de",
     "lz4": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/kpeak.tar.lz4",
-    "lz4_hash": "990daa957e019a85e5b868375f9d60f8"
+    "lz4_hash": "49b0dd718132edca1d0e6f2f096ab80d"
 }

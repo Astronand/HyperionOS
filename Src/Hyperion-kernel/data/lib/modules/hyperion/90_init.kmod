@@ -18,7 +18,7 @@ local initFunc, err = load(data, "@init", "t", kernel._U)
 if not initFunc then kernel.PANIC("Failed to load init system: " .. err) end
 
 kernel.tasks["1"] = {
-    coro = coroutine.create(function()
+    coro = kernel.coroutine.create(function()
         kernel.log("Spawning kthreadd...")
         syscall.spawn(function()
             local status, err = xpcall(kernel.kthreadd.func,debug.traceback)

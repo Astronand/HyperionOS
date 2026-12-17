@@ -168,29 +168,39 @@ def process_root(
                 if not prod:
                     continue
 
-        data_dirs = [pkg_dir / "data"]
+        
+        data_dir = pkg_dir / "data"
+        test_dir = pkg_dir / "test"
 
-        if include_test:
-            data_dirs.append(pkg_dir / "test")
+        files = {}
 
-        for data_dir in data_dirs:
-            if not data_dir.is_dir():
-                continue
-
-            print(f"== Package: {pkg_dir.name} ({data_dir.name}) ==")
-
+        if data_dir.is_dir():
             for src in sorted(data_dir.rglob("*")):
-                if not src.is_file():
-                    continue
+                if src.is_file():
+                    rel = src.relative_to(data_dir)
+                    files[rel] = src
 
-                rel = src.relative_to(data_dir)
+        if include_test and test_dir.is_dir():
+            for src in sorted(test_dir.rglob("*")):
+                if src.is_file():
+                    rel = src.relative_to(test_dir)
+                    files[rel] = src
 
-                if prod:
-                    dst = out_root / pkg_dir.name / rel
-                else:
-                    dst = out_root / rel
+        if not files:
+            continue
 
-                tasks.append((src, dst))
+        print(
+            f"== Package: {pkg_dir.name} "
+            f"({'data + test' if include_test else 'data'}) =="
+        )
+
+        for rel, src in sorted(files.items()):
+            if prod:
+                dst = out_root / pkg_dir.name / rel
+            else:
+                dst = out_root / rel
+
+            tasks.append((src, dst))
 
     if not tasks:
         print("No files to process.\n")
@@ -250,18 +260,6 @@ def install_bootloader(arch: str, release: bool):
             eeprom,
             BUILD_ROOT / "eeprom"
         )
-
-    if arch in ("cct", "nc"):
-        fstab = BUILD_ROOT / "root" / "boot" / "fstab"
-
-        with fstab.open("r") as file:
-            content = file.read()
-
-        prefix = "U root;/\n" if arch == "cct" else "U 0:root;/\n"
-
-        with fstab.open("w") as file:
-            file.write(prefix + content)
-
 
 def run_build(
     minify: bool,

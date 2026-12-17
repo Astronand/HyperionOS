@@ -12,17 +12,7 @@
         "sysinit",
         "hysh",
         "lua",
-        "micro",
-        "Hypersplash",
-        "math"
+        "Hypersplash"
     ],
-    "version": "1.2.5",
-    "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/HyperionOS-full.tar",
-    "tarball_hash": "d662e850b8a51bc7e62c2eeb11fc1d80",
-    "gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/HyperionOS-full.tar.gz",
-    "gz_hash": "74e7eda7f5beb67a6b45af6d0cd815be",
-    "zstd": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/HyperionOS-full.tar.zst",
-    "zstd_hash": "336509287d1f874d793ff0810b24275d",
-    "lz4": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/HyperionOS-full.tar.lz4",
-    "lz4_hash": "77672e79abb9e2a6c29a79ac97846249"
+    "version": "1.2.5"
 }

@@ -1,37 +1,314 @@
---:Minify:--
-local function scale(fb, w, h)
-    local src_w = fb.w
-    local src_h = fb.h
 
-    if not src_w or not src_h or src_w <= 0 or src_h <= 0 then
-        return nil, "Invalid source framebuffer dimensions"
-    end
+local floor = math.floor
+local type = type
 
-    if w <= 0 or h <= 0 then
-        return nil, "Invalid target dimensions"
-    end
+local function valid(fb)
+    return type(fb) == "table"
+        and type(fb.w) == "number"
+        and type(fb.h) == "number"
+        and fb.w > 0
+        and fb.h > 0
+end
 
-    local out = {
+local function create(w, h)
+    return {
         w = w,
         h = h
     }
+end
+
+local function scale(fb, w, h)
+    if not valid(fb) or w <= 0 or h <= 0 then
+        return nil, "Invalid dimensions"
+    end
+
+    local sw, sh = fb.w, fb.h
+    local out = create(w, h)
+
+    local xstep = floor(sw / w)
+    local xrem = sw % w
+
+    local ystep = floor(sh / h)
+    local yrem = sh % h
+
+    local sy, yerr = 0, 0
+    local dst = 1
 
     for y = 0, h - 1 do
-        local src_y = math.floor(y * src_h / h)
+        local src = sy * sw + 1
+        local sx, xerr = 0, 0
 
         for x = 0, w - 1 do
-            local src_x = math.floor(x * src_w / w)
+            out[dst] = fb[src] or 0
 
-            local src_index = src_y * src_w + src_x + 1
-            local dst_index = y * w + x + 1
+            dst = dst + 1
 
-            out[dst_index] = fb[src_index] or 0
+            sx = sx + xstep
+            xerr = xerr + xrem
+
+            if xerr >= w then
+                sx = sx + 1
+                xerr = xerr - w
+            end
+
+            src = sy * sw + sx + 1
+        end
+
+        sy = sy + ystep
+        yerr = yerr + yrem
+
+        if yerr >= h then
+            sy = sy + 1
+            yerr = yerr - h
         end
     end
 
     return out
 end
 
+local function cut(fb, x, y, w, h)
+    if not valid(fb) or
+        x < 0 or y < 0 or
+        w <= 0 or h <= 0 or
+        x + w > fb.w or
+        y + h > fb.h then
+        return nil, "Invalid cut"
+    end
+
+    local sw = fb.w
+    local out = create(w, h)
+
+    local dst = 1
+    local src = y * sw + x + 1
+
+    for row = 0, h - 1 do
+        for col = 0, w - 1 do
+            out[dst] = fb[src] or 0
+            dst = dst + 1
+            src = src + 1
+        end
+
+        src = src + sw - w
+    end
+
+    return out
+end
+
+local function flipX(fb)
+    if not valid(fb) then
+        return nil, "Invalid framebuffer"
+    end
+
+    local w, h = fb.w, fb.h
+    local out = create(w, h)
+
+    local dst = 1
+
+    for y = 0, h - 1 do
+        local src = y * w + w
+
+        for x = 0, w - 1 do
+            out[dst] = fb[src] or 0
+            dst = dst + 1
+            src = src - 1
+        end
+    end
+
+    return out
+end
+
+local function flipY(fb)
+    if not valid(fb) then
+        return nil, "Invalid framebuffer"
+    end
+
+    local w, h = fb.w, fb.h
+    local out = create(w, h)
+
+    local dst = 1
+    local src = (h - 1) * w + 1
+
+    for y = 0, h - 1 do
+        for x = 0, w - 1 do
+            out[dst] = fb[src] or 0
+            dst = dst + 1
+            src = src + 1
+        end
+
+        src = src - w * 2
+    end
+
+    return out
+end
+
+local function rotate(fb, angle)
+    if not valid(fb) then
+        return nil, "Invalid framebuffer"
+    end
+
+    angle = angle % 360
+
+    if angle == 0 then
+        return fb
+    end
+
+    if angle ~= 90 and angle ~= 180 and angle ~= 270 then
+        return nil, "Unsupported rotation"
+    end
+
+    local w, h = fb.w, fb.h
+    local nw, nh
+
+    if angle == 180 then
+        nw, nh = w, h
+    else
+        nw, nh = h, w
+    end
+
+    local out = create(nw, nh)
+    local dst = 1
+
+    if angle == 180 then
+        for i = w * h, 1, -1 do
+            out[dst] = fb[i] or 0
+            dst = dst + 1
+        end
+    elseif angle == 90 then
+        for y = h - 1, 0, -1 do
+            local src = y * w + 1
+
+            for x = 0, w - 1 do
+                out[dst] = fb[src] or 0
+                dst = dst + 1
+                src = src + w
+            end
+        end
+    else
+        for y = 0, h - 1 do
+            local src = y * w + w
+
+            for x = 0, w - 1 do
+                out[dst] = fb[src] or 0
+                dst = dst + 1
+                src = src - w
+            end
+        end
+    end
+
+    return out
+end
+
+-- Duplicate framebuffer
+local function copy(fb)
+    if not valid(fb) then
+        return nil, "Invalid framebuffer"
+    end
+
+    local n = fb.w * fb.h
+    local out = create(fb.w, fb.h)
+
+    for i = 1, n do
+        out[i] = fb[i] or 0
+    end
+
+    return out
+end
+
+local function fill(fb, color)
+    if not valid(fb) then
+        return nil, "Invalid framebuffer"
+    end
+
+    local n = fb.w * fb.h
+
+    for i = 1, n do
+        fb[i] = color
+    end
+
+    return fb
+end
+
+local function blit(dst, src, x, y)
+    if not valid(dst) or not valid(src) then
+        return nil, "Invalid framebuffer"
+    end
+
+    local dw, dh = dst.w, dst.h
+    local sw, sh = src.w, src.h
+
+    local sx, sy = 0, 0
+
+    if x < 0 then
+        sx = -x
+    end
+
+    if y < 0 then
+        sy = -y
+    end
+
+    local ex = sw
+    local ey = sh
+
+    if x + ex > dw then
+        ex = dw - x
+    end
+
+    if y + ey > dh then
+        ey = dh - y
+    end
+
+    if sx >= ex or sy >= ey then
+        return dst
+    end
+
+    local srcrow = sy * sw + sx + 1
+    local dstrow = (y + sy) * dw + x + sx + 1
+
+    for row = sy, ey - 1 do
+        local si = srcrow
+        local di = dstrow
+
+        for col = sx, ex - 1 do
+            dst[di] = src[si] or 0
+            si = si + 1
+            di = di + 1
+        end
+
+        srcrow = srcrow + sw
+        dstrow = dstrow + dw
+    end
+
+    return dst
+end
+
+local function get(fb, x, y)
+    if not valid(fb) or x < 0 or y < 0
+        or x >= fb.w or y >= fb.h then
+        return nil
+    end
+
+    return fb[y * fb.w + x + 1]
+end
+
+local function set(fb, x, y, color)
+    if not valid(fb) or x < 0 or y < 0
+        or x >= fb.w or y >= fb.h then
+        return false
+    end
+
+    fb[y * fb.w + x + 1] = color
+    return true
+end
+
 return {
-    scale=scale
+    scale = scale,
+    cut = cut,
+    flipX = flipX,
+    flipY = flipY,
+    rotate = rotate,
+    copy = copy,
+    fill = fill,
+    blit = blit,
+    get = get,
+    set = set
 }

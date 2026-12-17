@@ -5,11 +5,19 @@
     "dependencies": [],
     "version": "0.0.0",
     "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Horizon.tar",
-    "tarball_hash": "97c55ebacc54557c61f72c51592f14df",
+    "tarball_hash": "a1985d3f56782870f4399403383b4db6",
     "gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Horizon.tar.gz",
-    "gz_hash": "c36abd4f8b655d9908652f1e1676c0a5",
+    "gz_hash": "0106aa80062b12ef366139f49c367f3e",
     "zstd": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Horizon.tar.zst",
-    "zstd_hash": "4d26699c6bd4a60e71ee77bbf6ee1b6e",
+    "zstd_hash": "6f266d6153638f8a123d75999a9ec3c1",
     "lz4": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Horizon.tar.lz4",
-    "lz4_hash": "1330071020889d46cbe8c92f824a11a2"
+    "lz4_hash": "92e700d176ea07a6ce377ee569b4f086",
+    "test_tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Horizon.test.tar",
+    "test_tarball_hash": "5d809feb6c2fb0caebbabed8f91608dd",
+    "test_gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Horizon.test.tar.gz",
+    "test_gz_hash": "e9d97c5901fc5d69cc3ab006ff329826",
+    "test_zstd": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Horizon.test.tar.zst",
+    "test_zstd_hash": "5fcb849d27f325b821dadf406233d348",
+    "test_lz4": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Horizon.test.tar.lz4",
+    "test_lz4_hash": "b4f426c3475be8653a0f28e0fa2660bc"
 }

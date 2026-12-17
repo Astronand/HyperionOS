@@ -1,0 +1,10 @@
+--:Minfy:--
+return {
+    new=function(w,h)
+        local fb={w=w,h=h}
+        for i=1,w*h do
+            fb[i]=0
+        end
+        return fb
+    end
+}

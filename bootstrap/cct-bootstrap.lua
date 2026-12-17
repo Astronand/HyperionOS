@@ -21,12 +21,16 @@ local mounts = {
         root = "/$/"
     },
 
+    ["/rom/"] = {
+        fs = "oldfs",
+        root = "/rom/ "
+    },
+
     ["/eeprom"] = {
         fs = "oldfs",
-        root = "/eeprom"
+        root = "/startup.lua"
     }
 }
-
 
 -- Backing filesystems
 local disks = {
@@ -129,13 +133,18 @@ local function getNode(root, path)
 end
 
 local function getParent(root, path)
-    local parentPath, name = path:match("^(.*)/([^/]+)$")
-
-    if not name then
+    if path == "" then
         return nil
     end
 
-    local parent = getNode(root, parentPath or "")
+    local parentPath, name = path:match("^(.*)/([^/]+)$")
+
+    if not name then
+        name = path
+        parentPath = ""
+    end
+
+    local parent = getNode(root, parentPath)
 
     if not parent or parent.type ~= "dir" then
         return nil
@@ -398,7 +407,7 @@ function newfs.getFreeSpace(path)
         return oldfs.getFreeSpace(physical)
     end
 
-    return math.huge
+    return "unlimited"
 end
 
 function newfs.getCapacity(path)
@@ -408,7 +417,7 @@ function newfs.getCapacity(path)
         return oldfs.getCapacity(physical)
     end
 
-    return math.huge
+    return "unlimited"
 end
 
 -- Directory operations
@@ -736,11 +745,157 @@ end
 
 -- Replace CC:Tweaked filesystem
 fs = newfs
+local function webRequire(url)
+    local handle=http.get(url)
+    local data=handle.readAll()
+    handle.close()
+    local func,err=load(data,"WebRequire:"..url)
+    if not func then error(err) end
+    local ok,ret=xpcall(func,debug.traceback)
+    if not ok then error(ret) end
+    return ret
+end
+
+local function get(url)
+    local handle=http.get(url)
+    if not handle or handle.getResponseCode()~=200 then return end
+    local data=handle.readAll()
+    handle.close()
+    return data
+end
 
 print("Installing packages")
+local tar = webRequire("https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/Src/tar/data/lib/tar")
+local json = webRequire("https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/Src/json/data/lib/json")
+local targets = {"HyperionOS-full","Hyperion-firmware-cct","lz4","wget"}
+if term.setGraphicsMode then
+    targets[#targets+1]="Hyperion-addon-ccpc-gfx"
+end
+local queue={"https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/spm.json"}
+local visited={}
+local repos={}
+local head=1
+
+while head<=#queue do
+    visited[queue[head]]=true
+    local repo=get(queue[head])
+    if repo then
+        local parsed=json.decode(repo)
+        if parsed then repos[#repos+1]=parsed end
+        if parsed and parsed.refs then
+            for i,v in ipairs(parsed.refs) do
+                if not visited[v] then
+                    queue[#queue+1]=v
+                end
+            end
+        end
+    end
+end
+queue=nil
+
+local function findPackage(package)
+    for _,repo in ipairs(repos) do
+        if repo.packages and repo.packages[package] then
+            return json.decode(get(repo.packages[package]))
+        end
+    end
+end
+
+local packages={}
+for _,package in ipairs(targets) do
+    packages[#packages+1]=findPackage(package)
+end
+
+head=1
+visited={}
+while head<=#packages do
+    local package=packages[head]
+    if package.dependencies then
+        for i,v in ipairs(package.dependencies) do
+            if v:sub(1,1)~="~" then
+                packages[#packages+1]=findPackage(v)
+            end
+        end
+    end
+end
+
+local function flatten(t)
+    local ret = {}
+
+    for _, v in ipairs(t.content or {}) do
+        if v.type == "dir" then
+            local f = flatten(v)
+
+            for i, c in pairs(f) do
+                ret[i] = c
+            end
+        elseif v.type == "file" then
+            ret[v.name] = v.content
+        end
+    end
+
+    return ret
+end
+
+local function ptar(t, pkg)
+    t = t.content[1]
+
+    if not t or t.name ~= pkg.id then
+        error("Tar contains " .. tostring(t and t.name) .. " not " .. pkg.id)
+        return false
+    end
+
+    local ret = {}
+
+    for j = 1, #t.content do
+        local entry = t.content[j]
+
+        if entry.name == "data" then
+            local data = flatten(entry)
+            local new = {}
+
+            for p, v in pairs(data) do
+                new[p:sub(#pkg.id + 7)] = v
+            end
+
+            ret.data = new
+        elseif entry.name == "control" then
+            local data = flatten(entry)
+            local new = {}
+
+            for p, v in pairs(data) do
+                new[p:sub(#pkg.id + 10)] = v
+            end
+
+            ret.control = new
+        end
+    end
+
+    return ret
+end
+
+local files={}
+for _,package in ipairs(packages) do
+    local tarballurl=package.tarball
+    if tarballurl then
+        local tarball=get(tarballurl)
+        local parsed=ptar(tar.unpack(tarball,"raw"),package.id)
+        for f,c in pairs(parsed.data) do
+            files[f]=c
+        end
+    end
+end
+
+for p,c in pairs(files) do
+    local f=fs.open(fs.combine("/root/",p), "w")
+    f.write(c)
+    f.close()
+end
+
 print("Moving boot partition")
 
 fs.makeDir("/$/")
 fs.move("/root/boot/", "/$/")
 
 print("RAM filesystem initialized")
+dofile("/eeprom")

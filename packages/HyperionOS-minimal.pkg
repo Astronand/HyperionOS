@@ -12,13 +12,5 @@
         "lua",
         "wget"
     ],
-    "version": "1.2.5",
-    "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/HyperionOS-minimal.tar",
-    "tarball_hash": "2dbd7c62aad1e420589d616e2257655e",
-    "gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/HyperionOS-minimal.tar.gz",
-    "gz_hash": "c05ca407632af6b51e6c4fcc5a5bceea",
-    "zstd": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/HyperionOS-minimal.tar.zst",
-    "zstd_hash": "5c2fb868782aa30738c07dee64b2e985",
-    "lz4": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/HyperionOS-minimal.tar.lz4",
-    "lz4_hash": "4202a38d52a4404dedd534b273f898b4"
+    "version": "1.2.5"
 }

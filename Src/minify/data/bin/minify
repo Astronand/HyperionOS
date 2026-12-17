@@ -1,4 +1,4 @@
-
+--:Minify:--
 local function usageError()
 	print(
 		"\nusage: minify <file> or unminify <file>\n" ..

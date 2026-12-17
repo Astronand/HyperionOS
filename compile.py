@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 
+import concurrent.futures
 import gzip
 import hashlib
 import io
 import json
+import os
 import shutil
 import subprocess
 import tarfile
@@ -16,6 +18,7 @@ PACKAGE_DIR = PACKAGE_ROOT / "raw"
 
 # Main repo
 API_ROOT = "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main"
+DEV_ROOT = "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/1.2-dev"
 
 # Local repo
 # API_ROOT = "http://localhost:8000"
@@ -24,6 +27,9 @@ DEFAULT_VERSION = "0.0.0"
 DEFAULT_DESCRIPTION = "No description provided"
 DEFAULT_AUTHORS = []
 DEFAULT_DEPENDENCIES = []
+
+# Number of packages to compile simultaneously.
+MAX_WORKERS = os.cpu_count()
 
 
 def debug(message):
@@ -148,7 +154,7 @@ def compress_external(command, arguments, data):
     return process.stdout
 
 
-def create_tar(folder):
+def create_tar(package_folder, package_name, section):
     tar_data = io.BytesIO()
 
     with tarfile.open(
@@ -156,11 +162,23 @@ def create_tar(folder):
         mode="w",
         format=tarfile.PAX_FORMAT,
     ) as archive:
-        archive.add(
-            folder,
-            arcname=folder.name,
-            filter=reproducible_filter,
-        )
+        if section == "data":
+            folders = ("data", "control")
+        else:
+            folders = (section,)
+
+        for folder_name in folders:
+            folder = package_folder / folder_name
+
+            if not folder.is_dir():
+                continue
+
+            archive.add(
+                folder,
+                arcname=f"{package_name}/{folder_name}",
+                recursive=True,
+                filter=reproducible_filter,
+            )
 
     return tar_data.getvalue()
 
@@ -176,17 +194,27 @@ def write_archive(path, data):
     return digest
 
 
-def create_package(folder):
-    name = folder.name
+def create_archive_set(name, section, tar_data):
+    if section == "data":
+        prefix = name
+        metadata_prefix = ""
+    else:
+        prefix = f"{name}.{section}"
+        metadata_prefix = f"{section}_"
 
-    debug(f"Packing {name}")
+    archives = {}
 
-    tar_data = create_tar(folder)
-
-    tar_path = PACKAGE_DIR / f"{name}.tar"
+    # Uncompressed TAR
+    tar_path = PACKAGE_DIR / f"{prefix}.tar"
     tar_hash = write_archive(tar_path, tar_data)
 
-    gzip_path = PACKAGE_DIR / f"{name}.tar.gz"
+    archives[f"{metadata_prefix}tarball"] = (
+        f"{API_ROOT}/packages/raw/{prefix}.tar"
+    )
+    archives[f"{metadata_prefix}tarball_hash"] = tar_hash
+
+    # GZIP
+    gzip_path = PACKAGE_DIR / f"{prefix}.tar.gz"
     gzip_data = gzip.compress(
         tar_data,
         compresslevel=9,
@@ -194,7 +222,13 @@ def create_package(folder):
     )
     gzip_hash = write_archive(gzip_path, gzip_data)
 
-    zstd_path = PACKAGE_DIR / f"{name}.tar.zst"
+    archives[f"{metadata_prefix}gz"] = (
+        f"{API_ROOT}/packages/raw/{prefix}.tar.gz"
+    )
+    archives[f"{metadata_prefix}gz_hash"] = gzip_hash
+
+    # ZSTD
+    zstd_path = PACKAGE_DIR / f"{prefix}.tar.zst"
     zstd_data = compress_external(
         "zstd",
         ["-q", "-19", "-T1", "-c"],
@@ -202,13 +236,32 @@ def create_package(folder):
     )
     zstd_hash = write_archive(zstd_path, zstd_data)
 
-    lz4_path = PACKAGE_DIR / f"{name}.tar.lz4"
+    archives[f"{metadata_prefix}zstd"] = (
+        f"{API_ROOT}/packages/raw/{prefix}.tar.zst"
+    )
+    archives[f"{metadata_prefix}zstd_hash"] = zstd_hash
+
+    # LZ4
+    lz4_path = PACKAGE_DIR / f"{prefix}.tar.lz4"
     lz4_data = compress_external(
         "lz4",
         ["-q", "-12", "-c"],
         tar_data,
     )
     lz4_hash = write_archive(lz4_path, lz4_data)
+
+    archives[f"{metadata_prefix}lz4"] = (
+        f"{API_ROOT}/packages/raw/{prefix}.tar.lz4"
+    )
+    archives[f"{metadata_prefix}lz4_hash"] = lz4_hash
+
+    return archives
+
+
+def create_package(folder):
+    name = folder.name
+
+    debug(f"Packing {name}")
 
     metadata = {
         "id": name,
@@ -224,19 +277,49 @@ def create_package(folder):
             ["version.txt"],
             DEFAULT_VERSION,
         ),
-
-        "tarball": f"{API_ROOT}/packages/raw/{name}.tar",
-        "tarball_hash": tar_hash,
-
-        "gz": f"{API_ROOT}/packages/raw/{name}.tar.gz",
-        "gz_hash": gzip_hash,
-
-        "zstd": f"{API_ROOT}/packages/raw/{name}.tar.zst",
-        "zstd_hash": zstd_hash,
-
-        "lz4": f"{API_ROOT}/packages/raw/{name}.tar.lz4",
-        "lz4_hash": lz4_hash,
     }
+
+    archive_count = 0
+
+    # Data archive includes both data/ and control/.
+    if (folder / "data").is_dir() or (folder / "control").is_dir():
+        debug(f"Packing {name}/data and {name}/control")
+
+        data_tar = create_tar(
+            folder,
+            name,
+            "data",
+        )
+
+        metadata.update(
+            create_archive_set(
+                name,
+                "data",
+                data_tar,
+            )
+        )
+
+        archive_count += 4
+
+    # Test archive is independent.
+    if (folder / "test").is_dir():
+        debug(f"Packing {name}/test")
+
+        test_tar = create_tar(
+            folder,
+            name,
+            "test",
+        )
+
+        metadata.update(
+            create_archive_set(
+                name,
+                "test",
+                test_tar,
+            )
+        )
+
+        archive_count += 4
 
     pkg_file = PACKAGE_ROOT / f"{name}.pkg"
 
@@ -246,7 +329,8 @@ def create_package(folder):
 
     debug(f"Generated {pkg_file.name}")
 
-    return tar_path, gzip_path, zstd_path, lz4_path
+    return archive_count
+
 
 def load_spm():
     spm_file = ROOT / "spm.json"
@@ -277,7 +361,9 @@ def update_spm():
         with open(pkg, "r", encoding="utf-8") as file:
             metadata = json.load(file)
 
-        packages[metadata["id"]] = (
+        package_id = metadata["id"]
+
+        packages[package_id] = (
             f"{API_ROOT}/packages/{pkg.name}"
         )
 
@@ -291,6 +377,48 @@ def update_spm():
     debug("Generated spm.json")
 
 
+def compile_packages(folders):
+    package_count = len(folders)
+    archive_count = 0
+    completed = 0
+
+    workers = min(MAX_WORKERS, package_count) if package_count else 1
+
+    debug(f"Starting {workers} compilation workers")
+
+    with concurrent.futures.ThreadPoolExecutor(
+        max_workers=workers,
+        thread_name_prefix="PackageCompiler",
+    ) as executor:
+
+        futures = {
+            executor.submit(create_package, folder): folder
+            for folder in folders
+        }
+
+        for future in concurrent.futures.as_completed(futures):
+            folder = futures[future]
+
+            try:
+                archive_count += future.result()
+                completed += 1
+
+                debug(
+                    f"Progress: {completed}/{package_count} "
+                    f"packages completed"
+                )
+
+            except Exception as error:
+                debug(f"Failed to compile {folder.name}: {error}")
+
+                for pending in futures:
+                    pending.cancel()
+
+                raise
+
+    return package_count, archive_count
+
+
 def main():
     if not SOURCE.is_dir():
         debug("Src directory missing")
@@ -300,20 +428,27 @@ def main():
         require_compressor("zstd")
         require_compressor("lz4")
 
+        if MAX_WORKERS < 1:
+            raise RuntimeError("MAX_WORKERS must be at least 1")
+
         if PACKAGE_ROOT.exists():
             shutil.rmtree(PACKAGE_ROOT)
 
         PACKAGE_DIR.mkdir(parents=True, exist_ok=True)
-        count = 0
 
-        for folder in sorted(SOURCE.iterdir()):
-            if folder.is_dir():
-                create_package(folder)
-                count += 1
+        folders = sorted(
+            folder
+            for folder in SOURCE.iterdir()
+            if folder.is_dir()
+        )
 
+        package_count, archive_count = compile_packages(folders)
+
+        # Only update the repository index after compilation succeeds.
         update_spm()
-        debug(f"Compiled {count} packages")
-        debug(f"Generated {count * 3} tarballs")
+
+        debug(f"Compiled {package_count} packages")
+        debug(f"Generated {archive_count} tarballs")
         debug("Complete")
 
         return 0

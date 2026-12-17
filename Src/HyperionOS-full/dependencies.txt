@@ -5,6 +5,4 @@ spm
 sysinit
 hysh
 lua
-micro
 Hypersplash
-math

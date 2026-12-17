@@ -1,17 +1,18 @@
+--:Minify:--
 local bmp=require("2d.image.bmp")
 local tools=require("2d.image.tools")
 local gfx=syscall.devctl(1,"gfx")
 
 local bg=tools.scale(bmp("/usr/local/share/2d/desktop2.bmp"),gfx.size())
 local icon=tools.scale(bmp("/usr/local/share/2d/cmd.bmp"),20,20)
+print("loaded bitmaps")
 
 local w,h=gfx.size()
 
 gfx.preloadFB(bg)
 gfx.preloadFB(icon)
 
-print("loaded")
-sleep(1)
+print("preloaded bitmaps")
 
 gfx.box(0,0,w,h,0x000000,true)
 gfx.setMode(true)

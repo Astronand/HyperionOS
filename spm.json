@@ -43,8 +43,7 @@
         "zlib": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/zlib.pkg"
     },
     "refs": [
-        "https://git.astronand.dev/Astronand/HyperionOS-packages/raw/branch/main/spm.json",
-        "http://localhost:8001/spm.json"
+        "https://git.astronand.dev/Astronand/HyperionOS-packages/raw/branch/main/spm.json"
     ],
     "maintainers": [
         "Hyperion"

@@ -5,11 +5,11 @@
     "dependencies": [],
     "version": "0.0.0",
     "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/maze.tar",
-    "tarball_hash": "01e95969c36fc0ceb87a4396a95c00f2",
+    "tarball_hash": "131c54ec0059884899dcd8713ac6bb85",
     "gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/maze.tar.gz",
-    "gz_hash": "3ac2fbb7a790d8a62de49f7ee52de319",
+    "gz_hash": "16d205dfc6622b1261694d8cbbb789ad",
     "zstd": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/maze.tar.zst",
-    "zstd_hash": "599e2c34b6d57c5c6e5071c3ad650f30",
+    "zstd_hash": "961b8d0849300f00efea7ff8bb8c8136",
     "lz4": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/maze.tar.lz4",
-    "lz4_hash": "41efab68e33e228f687667cbbfed1707"
+    "lz4_hash": "4b3440edd96bde47d8f3a9126c6f358a"
 }

@@ -2,6 +2,7 @@
 local BOOT_DRIVE_PATH = ({...})[1] or "/$"
 ---@diagnostic disable-next-line: undefined-global
 local lterm = term
+local coroutine=coroutine
 local function write(text, term)
     local x, y = term.getCursorPos()
     local w, h = term.getSize()
@@ -55,7 +56,7 @@ local function displaySuperBadError(err, noyield)
     lterm.write("A critical error occurred while loading the system:")
     lterm.setCursorPos(1, 3)
     write(err, lterm)
-    coroutine.yield("key")
+    pcall(coroutine.yield,"key")
 end
 
 term.setCursorBlink(false)
@@ -621,4 +622,4 @@ local ok, err = xpcall(function()
 end, debug.traceback)
 
 if not ok then displaySuperBadError("Fatal error during boot: " .. err) end
-while true do coroutine.yield("key") end
+while true do pcall(coroutine.yield,"key") end

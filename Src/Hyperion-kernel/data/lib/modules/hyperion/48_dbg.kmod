@@ -1,7 +1,7 @@
 --:Minify:--
 local kernel=...
 kernel.debug=debug
-kernel._G.debug={
+kernel._U.debug={
     getinfo=kernel.debug.getinfo,
     traceback=kernel.debug.traceback
 }

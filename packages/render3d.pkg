@@ -5,11 +5,19 @@
     "dependencies": [],
     "version": "0.0.0",
     "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/render3d.tar",
-    "tarball_hash": "46e472b8b52aa33d99bac660c95354eb",
+    "tarball_hash": "9513ff97d228d9fbf1db91c1f597622b",
     "gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/render3d.tar.gz",
-    "gz_hash": "88ce88f9ca8930da50497fa263347e7f",
+    "gz_hash": "f004a560d222f6f2b8f6da50e560473e",
     "zstd": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/render3d.tar.zst",
-    "zstd_hash": "e823b31edd41873474a69cd1e47cd937",
+    "zstd_hash": "56883b44d74b34c83dda2e259cb121dc",
     "lz4": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/render3d.tar.lz4",
-    "lz4_hash": "736ff0532ec5ecc3dac223d232ce8c31"
+    "lz4_hash": "b5e9e5bae4d889b13821bf3dd036615c",
+    "test_tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/render3d.test.tar",
+    "test_tarball_hash": "c04c4dd78d7d34e35af6b7f1c1e486a1",
+    "test_gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/render3d.test.tar.gz",
+    "test_gz_hash": "e391b776478357bf03cfa0dcc2d31f6b",
+    "test_zstd": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/render3d.test.tar.zst",
+    "test_zstd_hash": "fa6cab06406793a4d12034c0bed0a0d6",
+    "test_lz4": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/render3d.test.tar.lz4",
+    "test_lz4_hash": "8bfa8118d5a130bb6836a86a9e92202d"
 }
