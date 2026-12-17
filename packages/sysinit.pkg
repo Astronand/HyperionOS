@@ -8,11 +8,11 @@
     "dependencies": [],
     "version": "1.1.0",
     "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/sysinit.tar",
-    "tarball_hash": "70822fb4ba4513aa360f8f1b5dc9d4a5",
+    "tarball_hash": "726fb656a874ffe091c65054fc44c6e4",
     "gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/sysinit.tar.gz",
-    "gz_hash": "55973ada759b94b39653bce851295887",
+    "gz_hash": "e21aa2e5824bfcbdf3129c20f127263f",
     "zstd": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/sysinit.tar.zst",
-    "zstd_hash": "4179488ef805a7be43b78676bc7d9329",
+    "zstd_hash": "00293acf4e6ff6793fbe693032489ac0",
     "lz4": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/sysinit.tar.lz4",
-    "lz4_hash": "3ca1c65c2041924b505c6392b98a0ea7"
+    "lz4_hash": "5e970d3dd51b0b35b8a90e205d3a30a9"
 }

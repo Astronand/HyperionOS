@@ -21,8 +21,6 @@ function printInline(...)
     syscall.write(1, output)
 end
 
-
-
 function userinput(fd, helpstr, replacestr, fdo)
     fd = fd or 0
     fdo = fdo or 1
@@ -33,13 +31,18 @@ function userinput(fd, helpstr, replacestr, fdo)
         if inp and inp ~= "" then
             if inp == "\n" then
                 break
-            end
-            if replacestr then
-                syscall.write(fdo, replacestr)
+            elseif inp == "\b" then
+                str = str:sub(1,#str-1)
+                syscall.write(fdo, "\b")
             else
-                syscall.write(fdo, inp)
+                if replacestr then
+                    syscall.write(fdo, replacestr)
+                    str = str .. inp
+                else
+                    syscall.write(fdo, inp)
+                    str = str .. inp
+                end
             end
-            str = str .. inp
         end
     end
     return str

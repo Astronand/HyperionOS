@@ -9,11 +9,11 @@
     "dependencies": [],
     "version": "1.0.0",
     "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Hyperion-firmware-ac.tar",
-    "tarball_hash": "12108252680a2674bb85abf3b2493219",
+    "tarball_hash": "10ab691446827fdab37774fc3d15837c",
     "gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Hyperion-firmware-ac.tar.gz",
-    "gz_hash": "2413261e1cda74a952b1a100dca4d596",
+    "gz_hash": "654fc3da454ea446ac5b91b64f115fb9",
     "zstd": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Hyperion-firmware-ac.tar.zst",
-    "zstd_hash": "dda3f2904a81f323ed4d25eff430b0ed",
+    "zstd_hash": "8b9606ff45ac8a3492a84a693917f1b4",
     "lz4": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Hyperion-firmware-ac.tar.lz4",
-    "lz4_hash": "b13be9a90a7e0acf180ba105ad821a34"
+    "lz4_hash": "43fd16c1f8ff07abfc3fb931b57bd092"
 }

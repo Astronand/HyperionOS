@@ -9,11 +9,11 @@
     "dependencies": [],
     "version": "1.0.0",
     "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/minify.tar",
-    "tarball_hash": "a40c1194d84f32bdfc2248dd449ef396",
+    "tarball_hash": "65894b14e78293c739b93ee466ae80a2",
     "gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/minify.tar.gz",
-    "gz_hash": "78016a9b6b7a558136b0161510e08617",
+    "gz_hash": "0ecae0e8b32d707d6862f82a1f8ca295",
     "zstd": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/minify.tar.zst",
-    "zstd_hash": "9618e4096957af7afc3cc933c772fb68",
+    "zstd_hash": "df9d86858083ab1707a2087f89e05315",
     "lz4": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/minify.tar.lz4",
-    "lz4_hash": "760f32d91f743f36434618378c79efbe"
+    "lz4_hash": "5f6e4093bf5deb03a1693c39898e1ab3"
 }

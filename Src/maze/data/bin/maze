@@ -1,7 +1,8 @@
+
 --:Minify:--
 local map = {}
 local size = 50
-local px,py=5,10
+local px, py = 50,50
 
 local function printMap(map)
     syscall.devctl(1, "clear")
@@ -10,31 +11,31 @@ local function printMap(map)
 
     local sx, sy = syscall.devctl(1, "gpos")
 
-    for y = 0, size do
-        for x = 0, size do
-            if y==0 then
-                syscall.devctl(1, "spos", sx + (x-1)*2+1, sy)
-                syscall.write(1,"-+")
-            elseif x==0 then
-                syscall.devctl(1, "spos", sx, sy + (y-1)*2+1)
-                syscall.write(1,"|")
-                syscall.devctl(1, "spos", sx, sy + (y-1)*2+2)
-                syscall.write(1,"+")
-            elseif y==0 and x==0 then
-                syscall.devctl(1, "spos", sx, sy)
-                syscall.write(1,"+")
-            else
-                local c=(px==x and py==y) and "P" or " "
-                syscall.devctl(1, "spos", sx + (x-1)*2+1, sy + (y-1)*2+1)
-                syscall.write(1, map[y][x].walls[1] and c.."|" or c.." ")
+    local radius = 4
+    local minX = math.max(1, px - radius)
+    local maxX = math.min(size, px + radius)
+    local minY = math.max(1, py - radius)
+    local maxY = math.min(size, py + radius)
 
-                syscall.devctl(1, "spos", sx + (x-1)*2+1, sy + (y-1)*2+2)
-                syscall.write(1, map[y][x].walls[2] and "-+" or " +")
-            end
+    for y = minY, maxY do
+        for x = minX, maxX do
+            local rx = x - minX
+            local ry = y - minY
+
+            local c = (x == 1 and y == 1) and "*"
+                or (px == x and py == y) and "P"
+                or " "
+
+            syscall.devctl(1, "spos", sx + rx * 2, sy + ry * 2)
+            syscall.write(1, c .. (map[y][x].walls[1] and "|" or " "))
+
+            syscall.devctl(1, "spos", sx + rx * 2, sy + ry * 2 + 1)
+            syscall.write(1, map[y][x].walls[2] and "-+" or " +")
         end
     end
 end
 
+-- init map
 for y = 1, size do
     map[y] = {}
 
@@ -47,10 +48,10 @@ for y = 1, size do
 end
 
 local directions = {
-    { 0, -1 }, -- Up
-    { 1,  0 }, -- Right
-    { 0,  1 }, -- Down
-    {-1,  0 }  -- Left
+    { 0, -1 },
+    { 1,  0 },
+    { 0,  1 },
+    {-1,  0 }
 }
 
 local function removeWall(x, y, nx, ny)
@@ -67,12 +68,11 @@ end
 
 local stack = {}
 
-local sx = math.random(1, size)
-local sy = math.random(1, size)
+local gx = math.random(1, size)
+local gy = math.random(1, size)
 
-map[sy][sx].visited = true
-
-stack[#stack+1] = {sx, sy}
+map[gy][gx].visited = true
+stack[#stack + 1] = {gx, gy}
 
 while #stack > 0 do
     local current = stack[#stack]
@@ -87,7 +87,7 @@ while #stack > 0 do
         if nx >= 1 and nx <= size
         and ny >= 1 and ny <= size
         and not map[ny][nx].visited then
-            neighbors[#neighbors+1] = {nx, ny}
+            neighbors[#neighbors + 1] = {nx, ny}
         end
     end
 
@@ -95,13 +95,12 @@ while #stack > 0 do
         stack[#stack] = nil
     else
         local nextCell = neighbors[math.random(#neighbors)]
-
         local nx, ny = nextCell[1], nextCell[2]
 
         removeWall(x, y, nx, ny)
 
         map[ny][nx].visited = true
-        stack[#stack+1] = {nx, ny}
+        stack[#stack + 1] = {nx, ny}
     end
 end
 
@@ -111,5 +110,81 @@ for y = 1, size do
     end
 end
 
+-- Movement
+local movement = {
+    up    = { 0, -1 },
+    right = { 1,  0 },
+    down  = { 0,  1 },
+    left  = {-1,  0 },
+    u     = { 0, -1 },
+    r     = { 1,  0 },
+    d     = { 0,  1 },
+    l     = {-1,  0 }
+}
+
+local function canMove(x, y, nx, ny)
+    if nx < 1 or nx > size or ny < 1 or ny > size then
+        return false
+    end
+
+    if nx > x then
+        return not map[y][x].walls[1]
+    elseif nx < x then
+        return not map[y][nx].walls[1]
+    elseif ny > y then
+        return not map[y][x].walls[2]
+    elseif ny < y then
+        return not map[ny][x].walls[2]
+    end
+
+    return false
+end
+
+-- Game loop
+local exit = false
+local won = false
+
 printMap(map)
 print()
+
+while not exit do
+    local input = userinput(0, "> ", nil, 1)
+
+    if input == "map" then
+        printMap(map)
+
+    elseif input == "exit" then
+        exit = true
+
+    elseif movement[input] then
+        local dir = movement[input]
+        local nx = px + dir[1]
+        local ny = py + dir[2]
+
+        if canMove(px, py, nx, ny) then
+            px, py = nx, ny
+
+            if px == 1 and py == 1 then
+                won = true
+                exit = true
+            end
+        else
+            print("\nBlocked!")
+            sleep(1)
+        end
+    else
+        print("\nUnknown command.")
+        sleep(1)
+    end
+
+    if not exit then
+        printMap(map)
+        print()
+    end
+end
+
+if won then
+    printMap(map)
+    print()
+    print("YOU WIN!")
+end

@@ -10,9 +10,7 @@ for address in component.list("internet") do
 end
 
 if not internetAddress then
-    if kernel.log then
-        kernel.log("NET: No Internet component available")
-    end
+    kernel.log("NET: No Internet component available")
     return
 end
 
@@ -415,28 +413,24 @@ function tcpHandler.connect(fd, address)
 end
 
 if httpEnabled then
-    kernel.socket.registerProtocal(
+    kernel.socket.registerProtocol(
         "http://",
         httpHandler
     )
 
-    kernel.socket.registerProtocal(
+    kernel.socket.registerProtocol(
         "https://",
         httpHandler
     )
 
-    if kernel.log then
-        kernel.log("NET: HTTP/HTTPS initialized")
-    end
+    kernel.log("NET: HTTP/HTTPS initialized")
 end
 
 if tcpEnabled then
-    kernel.socket.registerProtocal(
+    kernel.socket.registerProtocol(
         "tcp://",
         tcpHandler
     )
 
-    if kernel.log then
-        kernel.log("NET: TCP initialized")
-    end
+    kernel.log("NET: TCP initialized")
 end

@@ -1,4 +1,5 @@
- local address = "unix://tmp/unixsocket-test.sock"
+--:Minify:--
+local address = "unix://tmp/unixsocket-test.sock"
 
 local function check(name, result, expected)
     if result == expected then

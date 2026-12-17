@@ -10,11 +10,11 @@
     ],
     "version": "1.0.0-release",
     "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/deflate.tar",
-    "tarball_hash": "9adaaef08a7a2d666fd89f6a98a4175e",
+    "tarball_hash": "ebf90b996d494971e63c0485c702c408",
     "gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/deflate.tar.gz",
-    "gz_hash": "b39bffa0f94b58c8f9e2ad715b68ddc3",
+    "gz_hash": "26f4839005bc35544b98424063555169",
     "zstd": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/deflate.tar.zst",
-    "zstd_hash": "20b32aa658c28a756d30558428cfaa6e",
+    "zstd_hash": "def9d3a4dbc5dea481c0ec90bf08cb31",
     "lz4": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/deflate.tar.lz4",
-    "lz4_hash": "dbc27aa1777a1155e0769a482a9ae8d8"
+    "lz4_hash": "bfbc744c5ccfab038d20b334337ce1e5"
 }

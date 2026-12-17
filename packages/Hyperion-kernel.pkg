@@ -9,11 +9,19 @@
     "dependencies": [],
     "version": "1.2.5",
     "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Hyperion-kernel.tar",
-    "tarball_hash": "0d43522b58d4fe4420ec153ea30f8824",
+    "tarball_hash": "5c8e2eac6b4250bfe2e7e640f415997f",
     "gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Hyperion-kernel.tar.gz",
-    "gz_hash": "cda5f6d2e24d96e4df2c73b7388a736a",
+    "gz_hash": "59e56d8954c025632b5bc6da765295f3",
     "zstd": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Hyperion-kernel.tar.zst",
-    "zstd_hash": "5c01251c51f331bfe3cb8382cf33b7ef",
+    "zstd_hash": "367c05a3e63ece763b9b2d1fa9abf99c",
     "lz4": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Hyperion-kernel.tar.lz4",
-    "lz4_hash": "d67372f9b4e5c84bcb82733723d06b67"
+    "lz4_hash": "a9b5d5728c6992302678e1b2abc9d24b",
+    "test_tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Hyperion-kernel.test.tar",
+    "test_tarball_hash": "5f06a00f77198e60912b69083f22a822",
+    "test_gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Hyperion-kernel.test.tar.gz",
+    "test_gz_hash": "fe44ed27295f9315b33546c01ff9541b",
+    "test_zstd": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Hyperion-kernel.test.tar.zst",
+    "test_zstd_hash": "0f30f974d12256c65b7612207e0d3284",
+    "test_lz4": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/Hyperion-kernel.test.tar.lz4",
+    "test_lz4_hash": "3bcb508b17fb1fece650fa00919f899d"
 }

@@ -8,11 +8,11 @@
     "dependencies": [],
     "version": "1.0.0",
     "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/iniparse.tar",
-    "tarball_hash": "981ef6fd0a605e369ca14fa8bdcd17ce",
+    "tarball_hash": "2c16cf7b85d49f8a8424e086ba97baa4",
     "gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/iniparse.tar.gz",
-    "gz_hash": "8d26cbf6fcce7354faacf1f8057676d0",
+    "gz_hash": "10e8120c6a2afb987c45e522d462d076",
     "zstd": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/iniparse.tar.zst",
-    "zstd_hash": "668668798c376c555290e8620c3bb9eb",
+    "zstd_hash": "6a788364b3084bc10244f75f0a628282",
     "lz4": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/iniparse.tar.lz4",
-    "lz4_hash": "8eb07e96b642480393b5478c0c44ffe8"
+    "lz4_hash": "646a50f3c1c297263c5edb2935a63ee8"
 }

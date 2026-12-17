@@ -25,10 +25,12 @@ local spm = function(...)
         d = false,
 
         sysroot = "",
+        nolz4 = false,
         init = false,
         help = false,
         overwrite = false,
-        clean = false
+        clean = false,
+        test = false
     }
 
     local longOptions = {
@@ -139,6 +141,8 @@ local spm = function(...)
             print("  -r, --required   Skip optional dependencies")
             print("      --overwrite  Overwrite modified files")
             print("      --clean      Force reinstallation")
+            print("      --nolz4      Don't compress binaries with lz4")
+            print("      --test       Downloads test archives along with package")
             print("")
             print("Examples:")
             print("  spm -Sy")
@@ -200,6 +204,8 @@ local spm = function(...)
             print("  -u, --upgrade    Upgrade installed packages")
             print("  -r, --required   Skip optional dependencies")
             print("  -s, --source     Download source without minifying")
+            print("      --nolz4      Don't compress binaries with lz4")
+            print("      --test       Downloads test archives along with package")
             print("")
             print("Query Options:")
             print("  -i, --info       Show package information")
@@ -484,6 +490,18 @@ local spm = function(...)
                                 lz4 = pkgjson.lz4,
                                 lz4_hash = pkgjson.lz4_hash,
 
+                                test_tarball = pkgjson.test_tarball,
+                                test_tarball_hash = pkgjson.test_tarball_hash,
+
+                                test_gz = pkgjson.test_gz,
+                                test_gz_hash = pkgjson.test_gz_hash,
+
+                                test_zstd = pkgjson.test_zstd,
+                                test_zstd_hash = pkgjson.test_zstd_hash,
+
+                                test_lz4 = pkgjson.test_lz4,
+                                test_lz4_hash = pkgjson.test_lz4_hash,
+
                                 formats = pkgjson.formats or {},
 
                                 id = pkgjson.id or name,
@@ -578,6 +596,7 @@ local spm = function(...)
                 end
 
                 -- Compression
+                if cloptions.nolz4 then return end
                 if header ~= "--:Minify:--!lz4" then
 
                     local ok, compressed = pcall(syscall.compressLZ4, ret[i])
@@ -766,12 +785,12 @@ local spm = function(...)
         local ok, supported = pcall(tar.formats)
 
         if not ok then
-            return nil, nil, nil,
+            return nil, nil, nil, nil, nil, nil,
                 "failed to query tar formats: " .. tostring(supported)
         end
 
         if type(supported) ~= "table" then
-            return nil, nil, nil,
+            return nil, nil, nil, nil, nil, nil,
                 "tar.formats() did not return a table"
         end
 
@@ -797,61 +816,110 @@ local spm = function(...)
             }
         }
 
-        local advertised = {}
-        local formats = pkg.formats or {}
+        local test_entries = {
+            raw = {
+                url = pkg.test_tarball,
+                hash = pkg.test_tarball_hash
+            },
 
-        if type(formats) == "table" then
-            for key, value in pairs(formats) do
-                local format
+            gz = {
+                url = pkg.test_gz,
+                hash = pkg.test_gz_hash
+            },
 
-                if type(key) == "number" then
-                    if type(value) == "string" then
-                        format = normalizeFormat(value)
+            zst = {
+                url = pkg.test_zstd,
+                hash = pkg.test_zstd_hash
+            },
+
+            lz4 = {
+                url = pkg.test_lz4,
+                hash = pkg.test_lz4_hash
+            }
+        }
+
+        local function getAdvertised(source)
+            local advertised = {}
+            local formats = pkg.formats or {}
+
+            if type(formats) == "table" then
+                for key, value in pairs(formats) do
+                    local format
+
+                    if type(key) == "number" then
+                        if type(value) == "string" then
+                            format = normalizeFormat(value)
+                        end
+                    elseif value then
+                        format = normalizeFormat(key)
                     end
-                elseif value then
-                    format = normalizeFormat(key)
-                end
 
-                if format then
-                    advertised[format] = true
-                end
-            end
-        end
-
-        if next(advertised) == nil then
-            for format, entry in pairs(entries) do
-                if type(entry.url) == "string" then
-                    advertised[format] = true
-                end
-            end
-        end
-
-        local seen = {}
-
-        for _, rawFormat in ipairs(supported) do
-            local format = normalizeFormat(rawFormat)
-
-            if format and not seen[format] then
-                seen[format] = true
-
-                local entry = entries[format]
-
-                if entry
-                    and advertised[format]
-                    and type(entry.url) == "string"
-                    and entry.url ~= ""
-                then
-                    local hash = normalizeHash(entry.hash)
-
-                    if hash then
-                        return format, entry.url, hash
+                    if format then
+                        advertised[format] = true
                     end
                 end
             end
+
+            if next(advertised) == nil then
+                for format, entry in pairs(source) do
+                    if type(entry.url) == "string" and entry.url ~= "" then
+                        advertised[format] = true
+                    end
+                end
+            end
+
+            return advertised
         end
 
-        return nil, nil, nil,
-            "no compatible tar format with a valid URL and MD5 hash"
+        local function selectFormat(source, advertised)
+            local seen = {}
+
+            for _, rawFormat in ipairs(supported) do
+                local format = normalizeFormat(rawFormat)
+
+                if format and not seen[format] then
+                    seen[format] = true
+
+                    local entry = source[format]
+
+                    if entry
+                        and advertised[format]
+                        and type(entry.url) == "string"
+                        and entry.url ~= ""
+                    then
+                        local hash = normalizeHash(entry.hash)
+
+                        if hash then
+                            return format, entry.url, hash
+                        end
+                    end
+                end
+            end
+
+            return nil, nil, nil
+        end
+
+        local advertised = getAdvertised(entries)
+        local testAdvertised = getAdvertised(test_entries)
+
+        local dataFormat, dataUrl, dataHash =
+            selectFormat(entries, advertised)
+
+        if not dataFormat then
+            return nil, nil, nil, nil, nil, nil,
+                "no compatible data tar format with a valid URL and MD5 hash"
+        end
+
+        local testFormat, testUrl, testHash =
+            selectFormat(test_entries, testAdvertised)
+
+        return
+            dataFormat,
+            dataUrl,
+            dataHash,
+            testFormat,
+            testUrl,
+            testHash
     end
 
     if cloptions.S then
@@ -956,7 +1024,7 @@ local spm = function(...)
         local selections = {}
 
         for _, v in ipairs(needed) do
-            local format, tarball, expectedHash, err =
+            local format, tarball, expectedHash, test_format, test_tarball, test_hash err =
                 getTarFormat(tar, v)
 
             if not format or not tarball or not expectedHash then
@@ -967,7 +1035,10 @@ local spm = function(...)
             selections[v.id] = {
                 format = format,
                 url = tarball,
-                hash = expectedHash
+                hash = expectedHash,
+                test_format = test_format,
+                test_url = test_tarball,
+                test_hash = test_hash
             }
         end
 
@@ -1064,6 +1135,72 @@ local spm = function(...)
                 files[v.id] = f
             else
                 w("Package " .. v.id .. " hash already installed")
+            end
+
+            if cloptions.test then
+                w("Downloading " .. v.id .. " [TEST]")
+                w("Using tar format: " .. selection.test_format)
+
+                local resp = get(selection.test_url)
+
+                if not resp then
+                    w("Package " .. v.id .. " failed GET")
+                    syscall.exit(1)
+                end
+
+                if resp.code ~= 200 then
+                    w("Package " .. v.id .. " returned code " .. tostring(resp.code))
+                    syscall.exit(1)
+                end
+
+                if type(resp.body) ~= "string" then
+                    w("Package " .. v.id .. " returned an invalid response body")
+                    syscall.exit(1)
+                end
+
+                local actualHash = md5(resp.body)
+
+                if actualHash ~= selection.hash then
+                    w("Package " .. v.id .. " failed MD5 verification")
+                    w("Expected: " .. selection.test_hash)
+                    w("Received: " .. actualHash)
+                    syscall.exit(1)
+                end
+
+                w("MD5 verification passed")
+
+                local ok, repotar = xpcall(
+                    tar.unpack,
+                    debug.traceback,
+                    resp.body,
+                    selection.test_format
+                )
+
+                if not ok or not repotar then
+                    w("Package " .. v.id .. " failed tar parsing")
+                    if not ok then
+                        print("ERR:")
+                        w(tostring(repotar))
+                    end
+                    syscall.exit(1)
+                end
+
+                local f = ptar(repotar, v)
+
+                if not f then
+                    syscall.exit(1)
+                end
+
+                if f.data then
+                    if not cloptions.s then
+                        f.data = mini(f.data)
+                    end
+                else
+                    f.data = {}
+                end
+
+                f.hash = actualHash
+                files[v.id.." [TEST]"] = f
             end
         end
 

@@ -35,7 +35,7 @@ end
 kernel.execPerTask(function(task)
     if task.status=="R" then
         if task.sigq and #task.sigq ~= 0 and task.sigh then
-            local coro = coroutine.create(task.sigh)
+            local coro = kernel.coroutine.create(task.sigh)
             local status,err=coroutine.resume(coro, table.remove(task.sigq, 1))
             kernel.EFI:yield()
             if status=="error" or status==false then

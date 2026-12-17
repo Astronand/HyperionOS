@@ -1,0 +1,163 @@
+
+--:Minify:--
+
+local co=coroutine
+local passed=0
+local failed=0
+
+local function test(name,fn)
+    local ok,err=pcall(fn)
+
+    if ok then
+        passed=passed+1
+        print("[PASS] "..name)
+    else
+        failed=failed+1
+        print("[FAIL] "..name..": "..tostring(err))
+    end
+end
+
+local function expect(value,message)
+    if not value then
+        error(message or "Assertion failed",2)
+    end
+end
+
+test("create",function()
+    local thread=co.create(function() end)
+    expect(co.status(thread)=="suspended")
+    co.close(thread)
+end)
+
+test("basic resume",function()
+    local thread=co.create(function()
+        return 123
+    end)
+
+    local ok,value=co.resume(thread)
+
+    expect(ok)
+    expect(value==123)
+    expect(co.status(thread)=="dead")
+end)
+
+test("yield and resume",function()
+    local thread=co.create(function()
+        local value=co.yield("hello")
+        return value
+    end)
+
+    local ok,a=co.resume(thread)
+    expect(ok and a=="hello")
+
+    local ok2,b=co.resume(thread,"world")
+    expect(ok2 and b=="world")
+end)
+
+test("multiple yields",function()
+    local thread=co.create(function()
+        co.yield(1)
+        co.yield(2)
+        co.yield(3)
+        return 4
+    end)
+
+    for i=1,3 do
+        local ok,value=co.resume(thread)
+        expect(ok and value==i)
+    end
+
+    local ok,value=co.resume(thread)
+    expect(ok and value==4)
+end)
+
+test("multiple return values",function()
+    local thread=co.create(function()
+        return "a",nil,"c"
+    end)
+
+    local ok,a,b,c=co.resume(thread)
+
+    expect(ok)
+    expect(a=="a" and b==nil and c=="c")
+end)
+
+test("multiple arguments",function()
+    local thread=co.create(function(a,b,c)
+        return a,b,c
+    end)
+
+    local ok,a,b,c=co.resume(thread,10,nil,30)
+
+    expect(ok)
+    expect(a==10 and b==nil and c==30)
+end)
+
+test("running",function()
+    local thread
+
+    thread=co.create(function()
+        local current,isMain=co.running()
+        expect(current==thread)
+        expect(isMain==false)
+    end)
+
+    expect(co.resume(thread))
+end)
+
+test("dead coroutine",function()
+    local thread=co.create(function() end)
+
+    expect(co.resume(thread))
+
+    local ok=co.resume(thread)
+    expect(not ok)
+end)
+
+test("nested coroutines",function()
+    local outer=co.create(function()
+        local inner=co.create(function()
+            co.yield("inner")
+            return "finished"
+        end)
+
+        local ok,a=co.resume(inner)
+        expect(ok and a=="inner")
+
+        local ok2,b=co.resume(inner)
+        expect(ok2 and b=="finished")
+
+        return b
+    end)
+
+    local ok,result=co.resume(outer)
+    expect(ok and result=="finished")
+end)
+
+test("wrap",function()
+    local fn=co.wrap(function(a,b)
+        co.yield(a+b)
+        return a*b
+    end)
+
+    expect(fn(5,6)==11)
+    expect(fn()==30)
+end)
+
+test("error propagation",function()
+    local thread=co.create(function()
+        error("test error")
+    end)
+
+    local ok,err=co.resume(thread)
+
+    expect(not ok)
+    expect(tostring(err):find("test error")~=nil)
+end)
+
+print("")
+print("===== COROUTINE TESTS =====")
+print("Passed: "..passed)
+print("Failed: "..failed)
+print("Total:  "..(passed+failed))
+print("==========================")

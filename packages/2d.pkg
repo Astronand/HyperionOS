@@ -8,11 +8,11 @@
     "dependencies": [],
     "version": "0.0.0",
     "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/2d.tar",
-    "tarball_hash": "c947bbab93d799462d08b7cd3ae474fa",
+    "tarball_hash": "203603bff7d360667de9f9f9d7c67182",
     "gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/2d.tar.gz",
-    "gz_hash": "2306aab836881631820dbdc60ef13e2e",
+    "gz_hash": "2e6ac6dfdd50ae3d3df9e4eadb3f8245",
     "zstd": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/2d.tar.zst",
-    "zstd_hash": "76f8d744fec09b8c9a19bb8d7849ca8f",
+    "zstd_hash": "18013acfde104e014095a0a415ce28dc",
     "lz4": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/2d.tar.lz4",
-    "lz4_hash": "64a8f722662a12b730fa798a48756545"
+    "lz4_hash": "495e13aa42bfda5805ec4cb01188d29b"
 }

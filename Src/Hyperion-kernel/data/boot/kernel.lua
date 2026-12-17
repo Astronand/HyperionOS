@@ -102,7 +102,6 @@ for _,v in disks.list() do
 end
 ifs.mount("$", "/boot/")
 
-local fstab=ifs.readAllText("/boot/fstab")
 local split = function(str, delim, maxResultCountOrNil)
     assert(#delim == 1, "only delim len 1 supported for now")
     maxResultCountOrNil = (maxResultCountOrNil or 0)-1
@@ -186,6 +185,12 @@ kernel.config = kernel.parseINI(ifs.readAllText("/boot/boot.cfg"))
 local skip=false
 local mounted={}
 local root=false
+if not ifs.isFile("/boot/fstab") then
+    kernel.log("Generating fstab", "INFO", 0x00FF00)
+    ifs.writeAllText("/boot/fstab","U $;/boot/\nV devfs0000;/dev/\nV tmpfs0000;/tmp/\nV procfs0000;/proc/")
+end
+
+local fstab=ifs.readAllText("/boot/fstab")
 for i,v in ipairs(split(fstab,"\n")) do
     if v:sub(1,1)=="U" or v:sub(1,1)=="F" then
         local id=""
@@ -373,6 +378,9 @@ for i=0, 100 do
 end
 
 kernel.log("Gathering modules")
+if not ifs.isDir("/lib/modules") then
+    kernel.panic("No kernel modules available")
+end
 for _, i in ipairs(ifs.list("/lib/modules")) do
     local modlist = ifs.list("/lib/modules/"..i)
     if not modlist then

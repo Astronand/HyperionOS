@@ -1,3 +1,4 @@
+
 --:Minify:--
 local kernel=...
 if not kernel.cct then return end
@@ -37,163 +38,192 @@ local plt={
     0xffcccc,0xffccff,0xffff00,0xffff33,0xffff66,0xffff99,0xffffcc,0xffffff,
 }
 
-local iplt={}
-for i=0, #plt do
-    iplt[plt[i]]=i
+local palette={}
+
+for i=0,#plt do
+    local c=plt[i]
+    palette[i]={
+        math.floor(c/65536),
+        math.floor(c/256)%256,
+        c%256
+    }
 end
-local l1f,l1d,l2,ops={},{},{},0
 
-local function findClosest(tbl, target)
-    local tr = math.floor(target / 65536) % 256
-    local tg = math.floor(target / 256) % 256
-    local tb = target % 256
+local function findClosest(target)
+    target=target%0x1000000
 
-    local closest = nil
-    local smallestDiff = math.huge
+    local tr=math.floor(target/65536)%256
+    local tg=math.floor(target/256)%256
+    local tb=target%256
 
-    for color, index in pairs(tbl) do
-        local r = math.floor(color / 65536) % 256
-        local g = math.floor(color / 256) % 256
-        local b = color % 256
+    local closest=0
+    local smallestDiff=math.huge
 
-        local dr = tr - r
-        local dg = tg - g
-        local db = tb - b
+    for i=0,#plt do
+        local p=palette[i]
 
-        local diff = dr * dr + dg * dg + db * db
+        local dr=tr-p[1]
+        local dg=tg-p[2]
+        local db=tb-p[3]
 
-        if diff < smallestDiff then
-            smallestDiff = diff
-            closest = index
-        end
+        local diff=dr*dr+dg*dg+db*db
 
-        if diff == 0 then
-            break
+        if diff<smallestDiff then
+            smallestDiff=diff
+            closest=i
+
+            if diff==0 then
+                break
+            end
         end
     end
 
     return closest
 end
 
-local function aprox(c24)
-    ops = ops + 1
+local colorCache={}
+local cacheCount=0
+local MAX_COLOR_CACHE=4096
 
-    if ops % 1024 == 0 then
-        l1d = {}
-        l1f = {}
+local function aprox(c)
+    c=c%0x1000000
+
+    local cached=colorCache[c]
+    if cached~=nil then
+        return cached
     end
 
-    if ops % 8192 == 0 then
-        l2 = {}
+    local value=findClosest(c)
+
+    if cacheCount>=MAX_COLOR_CACHE then
+        colorCache={}
+        cacheCount=0
     end
 
-    if l2[c24] ~= nil then
-        return l2[c24]
-    end
-
-    if l1d[c24] ~= nil then
-        l1f[c24] = l1f[c24] + 1
-
-        if l1f[c24] >= 16 then
-            l2[c24] = l1d[c24]
-            l1d[c24] = nil
-            l1f[c24] = nil
-            return l2[c24]
-        end
-
-        return l1d[c24]
-    end
-
-    local value = findClosest(iplt, c24)
-    if value == nil then return nil end
-
-    l1d[c24] = value
-    l1f[c24] = 1
+    colorCache[c]=value
+    cacheCount=cacheCount+1
 
     return value
 end
 
+local limit=16
+local cachedFBS={}
+local cacheOrder={}
 
-local limit = 16
-local cachedFBS = {}
-local cacheOrder = {}
-
-local function splitFramebufferToStrings(fb, w)
-    if cachedFBS[fb] then
-        return cachedFBS[fb]
+local function splitFramebufferToStrings(fb,w)
+    local cached=cachedFBS[fb]
+    if cached then
+        return cached
     end
 
-    w = w or fb.w or fb.width
-    local rows = {}
+    w=w or fb.w or fb.width
 
-    for i = 1, #fb, w do
-        local row_chars = {}
-        for j = 0, w - 1 do
-            local val = fb[i + j]
-            if val ~= nil then
-                table.insert(row_chars, string.char(aprox(val)))
-            else
-                break
-            end
+    local rows={}
+    local rowsN=0
+    local fbN=#fb
+
+    for i=1,fbN,w do
+        local chars={}
+        local charsN=0
+        local last=math.min(i+w-1,fbN)
+
+        for j=i,last do
+            local value=fb[j]
+            if value==nil then break end
+
+            charsN=charsN+1
+            chars[charsN]=string.char(aprox(value))
         end
-        table.insert(rows, table.concat(row_chars))
+
+        rowsN=rowsN+1
+        rows[rowsN]=table.concat(chars)
     end
 
     if limit>0 then
-        while #cacheOrder>=limit do
+        if #cacheOrder>=limit then
             local oldest=table.remove(cacheOrder,1)
             cachedFBS[oldest]=nil
         end
 
         cachedFBS[fb]=rows
-        table.insert(cacheOrder,fb)
+        cacheOrder[#cacheOrder+1]=fb
     end
 
     return rows
 end
 
-local function creategfx(term, id)
+local function creategfx(term,id)
     local active=false
+
     term.setGraphicsMode(2)
-    for i=0, #plt do
+
+    for i=0,#plt do
         term.setPaletteColor(i,plt[i])
     end
+
     term.setGraphicsMode(false)
-    term.setPaletteColor(0x1,    0xFFFFFF)
-    term.setPaletteColor(0x2,    0xFF0000)
-    term.setPaletteColor(0x4,    0x00FF00)
-    term.setPaletteColor(0x8,    0x0000FF)
-    term.setPaletteColor(0x10,   0x00FFFF)
-    term.setPaletteColor(0x20,   0xFF00FF)
-    term.setPaletteColor(0x40,   0xFFFF00)
-    term.setPaletteColor(0x80,   0xFF6D00)
-    term.setPaletteColor(0x100,  0x6DFF55)
-    term.setPaletteColor(0x200,  0x24FFFF)
-    term.setPaletteColor(0x400,  0x924900)
-    term.setPaletteColor(0x800,  0x6D6D55)
-    term.setPaletteColor(0x1000, 0xDBDBAA)
-    term.setPaletteColor(0x2000, 0x6D00FF)
-    term.setPaletteColor(0x4000, 0xB6FF00)
-    term.setPaletteColor(0x8000, 0x000000)
+    term.setPaletteColor(0x1,0xFFFFFF)
+    term.setPaletteColor(0x2,0xFF0000)
+    term.setPaletteColor(0x4,0x00FF00)
+    term.setPaletteColor(0x8,0x0000FF)
+    term.setPaletteColor(0x10,0x00FFFF)
+    term.setPaletteColor(0x20,0xFF00FF)
+    term.setPaletteColor(0x40,0xFFFF00)
+    term.setPaletteColor(0x80,0xFF6D00)
+    term.setPaletteColor(0x100,0x6DFF55)
+    term.setPaletteColor(0x200,0x24FFFF)
+    term.setPaletteColor(0x400,0x924900)
+    term.setPaletteColor(0x800,0x6D6D55)
+    term.setPaletteColor(0x1000,0xDBDBAA)
+    term.setPaletteColor(0x2000,0x6D00FF)
+    term.setPaletteColor(0x4000,0xB6FF00)
+    term.setPaletteColor(0x8000,0x000000)
+
+    local function restorePalette()
+        term.setGraphicsMode(false)
+        term.setPaletteColor(0x1,0xFFFFFF)
+        term.setPaletteColor(0x2,0xFF0000)
+        term.setPaletteColor(0x4,0x00FF00)
+        term.setPaletteColor(0x8,0x0000FF)
+        term.setPaletteColor(0x10,0x00FFFF)
+        term.setPaletteColor(0x20,0xFF00FF)
+        term.setPaletteColor(0x40,0xFFFF00)
+        term.setPaletteColor(0x80,0xFF6D00)
+        term.setPaletteColor(0x100,0x6DFF55)
+        term.setPaletteColor(0x200,0x24FFFF)
+        term.setPaletteColor(0x400,0x924900)
+        term.setPaletteColor(0x800,0x6D6D55)
+        term.setPaletteColor(0x1000,0xDBDBAA)
+        term.setPaletteColor(0x2000,0x6D00FF)
+        term.setPaletteColor(0x4000,0xB6FF00)
+        term.setPaletteColor(0x8000,0x000000)
+    end
+
     local handle={
         gplt=function()
             return setmetatable({},{__index=plt,__usermeta=false,__pairs=function() return pairs(plt) end})
         end,
+
         spixel=function(x,y,c)
             term.setPixel(x,y,aprox(c))
         end,
+
         gpixel=function(x,y)
             return term.getPixel(x,y)
         end,
+
         preloadFB=function(fb,w)
             splitFramebufferToStrings(fb,w)
             return true
         end,
+
         setFBCacheLimit=function(newLimit)
             newLimit=tonumber(newLimit)
+
             if not newLimit or newLimit~=newLimit then
                 return limit
             end
+
             limit=math.max(0,math.floor(newLimit))
 
             while #cacheOrder>limit do
@@ -203,15 +233,19 @@ local function creategfx(term, id)
 
             return limit
         end,
+
         getCacheSize=function()
             return #cacheOrder
         end,
+
         drawFB=function(x,y,fb,w)
             local f=splitFramebufferToStrings(fb,w)
             term.drawPixels(x,y,f)
         end,
+
         box=function(x,y,w,h,c,fill)
             c=aprox(c)
+
             if not fill then
                 term.drawPixels(x,y,c,w,1)
                 term.drawPixels(x,y,c,1,h)
@@ -221,68 +255,72 @@ local function creategfx(term, id)
                 term.drawPixels(x,y,c,w,h)
             end
         end,
+
         circle=function(xc,yc,r,c,fill)
             c=aprox(c)
-            if not fill then
-                local x = 0
-                local y = r
-                local d = 3 - 2 * r
 
-                -- Helper function to plot all 8 symmetric points
-                local function plot8Points(x, y)
-                    term.setPixel(xc + x, yc + y, c)
-                    term.setPixel(xc - x, yc + y, c)
-                    term.setPixel(xc + x, yc - y, c)
-                    term.setPixel(xc - x, yc - y, c)
-                    term.setPixel(xc + y, yc + x, c)
-                    term.setPixel(xc - y, yc + x, c)
-                    term.setPixel(xc + y, yc - x, c)
-                    term.setPixel(xc - y, yc - x, c)
+            if not fill then
+                local x=0
+                local y=r
+                local d=3-2*r
+
+                local function plot8Points(x,y)
+                    term.setPixel(xc+x,yc+y,c)
+                    term.setPixel(xc-x,yc+y,c)
+                    term.setPixel(xc+x,yc-y,c)
+                    term.setPixel(xc-x,yc-y,c)
+                    term.setPixel(xc+y,yc+x,c)
+                    term.setPixel(xc-y,yc+x,c)
+                    term.setPixel(xc+y,yc-x,c)
+                    term.setPixel(xc-y,yc-x,c)
                 end
 
-                plot8Points(x, y)
+                plot8Points(x,y)
 
-                while y >= x do
-                    x = x + 1
-                    if d > 0 then
-                        y = y - 1
-                        d = d + 4 * (x - y) + 10
+                while y>=x do
+                    x=x+1
+
+                    if d>0 then
+                        y=y-1
+                        d=d+4*(x-y)+10
                     else
-                        d = d + 4 * x + 6
+                        d=d+4*x+6
                     end
-                    plot8Points(x, y)
+
+                    plot8Points(x,y)
                 end
             else
-                local x = 0
-                local y = r
-                local d = 3 - 2 * r
+                local x=0
+                local y=r
+                local d=3-2*r
 
-                -- Helper to fill rows using symmetry
-                local function fillRows(x, y)
-                    -- Width is (2 * coordinate) + 1 to include the center column
-                    local strX = string.rep(string.char(c), 2 * x + 1)
-                    local strY = string.rep(string.char(c), 2 * y + 1)
-                    -- Draw the horizontal spans
-                    term.drawPixels(xc - x, yc + y, {strX})
-                    term.drawPixels(xc - x, yc - y, {strX})
-                    term.drawPixels(xc - y, yc + x, {strY})
-                    term.drawPixels(xc - y, yc - x, {strY})
+                local function fillRows(x,y)
+                    local strX=string.rep(string.char(c),2*x+1)
+                    local strY=string.rep(string.char(c),2*y+1)
+
+                    term.drawPixels(xc-x,yc+y,{strX})
+                    term.drawPixels(xc-x,yc-y,{strX})
+                    term.drawPixels(xc-y,yc+x,{strY})
+                    term.drawPixels(xc-y,yc-x,{strY})
                 end
 
-                fillRows(x, y)
+                fillRows(x,y)
 
-                while y >= x do
-                    x = x + 1
-                    if d > 0 then
-                        y = y - 1
-                        d = d + 4 * (x - y) + 10
+                while y>=x do
+                    x=x+1
+
+                    if d>0 then
+                        y=y-1
+                        d=d+4*(x-y)+10
                     else
-                        d = d + 4 * x + 6
+                        d=d+4*x+6
                     end
-                    fillRows(x, y)
+
+                    fillRows(x,y)
                 end
             end
         end,
+
         line=function(x1,y1,x2,y2,c)
             x1=math.floor(x1+0.5)
             y1=math.floor(y1+0.5)
@@ -293,6 +331,28 @@ local function creategfx(term, id)
 
             local w,h=term.getSize(2)
 
+            if y1==y2 then
+                local left=math.max(1,math.min(x1,x2))
+                local right=math.min(w,math.max(x1,x2))
+
+                if left<=right and y1>=1 and y1<=h then
+                    term.drawPixels(left,y1,c,right-left+1,1)
+                end
+
+                return
+            end
+
+            if x1==x2 then
+                local top=math.max(1,math.min(y1,y2))
+                local bottom=math.min(h,math.max(y1,y2))
+
+                if top<=bottom and x1>=1 and x1<=w then
+                    term.drawPixels(x1,top,c,1,bottom-top+1)
+                end
+
+                return
+            end
+
             local dx=math.abs(x2-x1)
             local dy=math.abs(y2-y1)
 
@@ -300,18 +360,18 @@ local function creategfx(term, id)
             local sy=y1<y2 and 1 or -1
 
             local err=dx-dy
+            local setPixel=term.setPixel
 
             while true do
-
-                if 0<x1 and x1<=w and 0<y1 and y1<=h then
-                    term.setPixel(x1,y1,c)
+                if x1>=1 and x1<=w and y1>=1 and y1<=h then
+                    setPixel(x1,y1,c)
                 end
 
                 if x1==x2 and y1==y2 then
                     break
                 end
 
-                local e2=2*err
+                local e2=err*2
 
                 if e2>-dy then
                     err=err-dy
@@ -322,52 +382,46 @@ local function creategfx(term, id)
                     err=err+dx
                     y1=y1+sy
                 end
-
             end
         end,
+
         setMode=function(state)
             if state then
                 term.setGraphicsMode(2)
-                for i=0, #plt do
+
+                for i=0,#plt do
                     term.setPaletteColor(i,plt[i])
                 end
+
                 active=true
             else
-                term.setGraphicsMode(false)
-                term.setPaletteColor(0x1,    0xFFFFFF)
-                term.setPaletteColor(0x2,    0xFF0000)
-                term.setPaletteColor(0x4,    0x00FF00)
-                term.setPaletteColor(0x8,    0x0000FF)
-                term.setPaletteColor(0x10,   0x00FFFF)
-                term.setPaletteColor(0x20,   0xFF00FF)
-                term.setPaletteColor(0x40,   0xFFFF00)
-                term.setPaletteColor(0x80,   0xFF6D00)
-                term.setPaletteColor(0x100,  0x6DFF55)
-                term.setPaletteColor(0x200,  0x24FFFF)
-                term.setPaletteColor(0x400,  0x924900)
-                term.setPaletteColor(0x800,  0x6D6D55)
-                term.setPaletteColor(0x1000, 0xDBDBAA)
-                term.setPaletteColor(0x2000, 0x6D00FF)
-                term.setPaletteColor(0x4000, 0xB6FF00)
-                term.setPaletteColor(0x8000, 0x000000)
+                restorePalette()
                 active=false
             end
         end,
+
         getMode=function()
             return active
         end,
+
         size=function()
             return term.getSize(2)
         end,
+
         drawRun=function(y,x1,x2,c)
-            term.drawPixels(x1,y,c,{string.rep(string.char(aprox(c)),x1-x2)})
+            local color=string.char(aprox(c))
+
+            term.drawPixels(x1,y,{
+                string.rep(color,x2-x1+1)
+            })
         end
     }
+
     return handle
 end
 
 for id,obj in pairs(kernel.cct.term) do
     if obj.setGraphicsMode then
-        kernel.cct.gfx[id]=creategfx(obj, id)
+        kernel.cct.gfx[id]=creategfx(obj,id)
     end
 end

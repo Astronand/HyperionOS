@@ -8,11 +8,11 @@
     "dependencies": [],
     "version": "1.0.0-release",
     "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/LibDeflate.tar",
-    "tarball_hash": "592d08a1634b5ff67c87b27f296b1b00",
+    "tarball_hash": "e9ce055fc6ad8ef43006b6189db5d480",
     "gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/LibDeflate.tar.gz",
-    "gz_hash": "8cf8900350f945a80c67e65d38779269",
+    "gz_hash": "4de97c3ff0fd5b6130b17460bec1f348",
     "zstd": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/LibDeflate.tar.zst",
-    "zstd_hash": "12d4f65da84f0248b247e0f0b19a8069",
+    "zstd_hash": "7c621635b6006533194522da415f9ca7",
     "lz4": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/LibDeflate.tar.lz4",
-    "lz4_hash": "09377ea3ac761fb761279b0255282654"
+    "lz4_hash": "3452bfcd0313c70412e5517283fceb31"
 }
