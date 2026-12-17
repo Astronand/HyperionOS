@@ -781,7 +781,7 @@ while head<=#queue do
     local repo=get(queue[head])
     if repo then
         local parsed=json.decode(repo)
-        if parsed then repos[#repos+1]=parsed end
+        if parsed then repos[#repos+1]=parsed print("added repo "..queue[head]) end
         if parsed and parsed.refs then
             for i,v in ipairs(parsed.refs) do
                 if not visited[v] then
@@ -790,6 +790,7 @@ while head<=#queue do
             end
         end
     end
+    head=head+1
 end
 queue=nil
 
@@ -817,6 +818,7 @@ while head<=#packages do
             end
         end
     end
+    head=head+1
 end
 
 local function flatten(t)
@@ -878,6 +880,7 @@ local files={}
 for _,package in ipairs(packages) do
     local tarballurl=package.tarball
     if tarballurl then
+        print("Installing package "..package)
         local tarball=get(tarballurl)
         local parsed=ptar(tar.unpack(tarball,"raw"),package.id)
         for f,c in pairs(parsed.data) do
