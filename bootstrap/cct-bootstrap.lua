@@ -23,7 +23,7 @@ end
 print("Installing packages")
 local tar = webRequire("https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/bootstrap/lib/tar.lua")
 local json = webRequire("https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/bootstrap/lib/json.lua")
-local targets = {"HyperionOS-full","Hyperion-firmware-cct","lz4","wget"}
+local targets = {"HyperionOS-full","Hyperion-firmware-cct","lz4"}
 if term.setGraphicsMode then
     targets[#targets+1]="Hyperion-addon-ccpc-gfx"
 end
