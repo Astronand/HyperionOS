@@ -172,6 +172,8 @@ while i <= #inpArgs do
 
     i = i + 1
 end
+kernel.cloptions=cloptions
+kernel.args=args
 
 kernel.log("Mounting init disks...")
 disks.refresh()
