@@ -160,6 +160,6 @@ end
 print("Moving boot partition")
 
 fs.makeDir("/$/")
-fs.move("/root/boot/", "/$/")
+fs.move("/root/boot/*", "/$/")
 fs.copy("/$/cct/eeprom","/startup.lua")
 dofile("/startup.lua")
