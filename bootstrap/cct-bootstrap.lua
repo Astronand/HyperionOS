@@ -4,7 +4,6 @@ print("Virtualizing filesystem")
 local oldfs = fs
 local newfs = {}
 
--- Mount table
 local mounts = {
     ["/"] = {
         fs = "ram",
@@ -21,45 +20,55 @@ local mounts = {
         root = "/$/"
     },
 
+    ["/$/"] = {
+        fs = "oldfs",
+        root = "/$/"
+    },
+
     ["/rom/"] = {
         fs = "oldfs",
-        root = "/rom/ "
+        root = "/rom/"
     },
 
     ["/startup.lua"] = {
         fs = "oldfs",
-        root = "/startup.lua"
+        root = "/startup.lua",
+        file = true
+    },
+
+    ["/eeprom"] = {
+        fs = "oldfs",
+        root = "/startup.lua",
+        file = true
     }
 }
 
-for i,v in pairs(mounts) do
-    if v.fs~="ram" and not fs.exists(v.root) then
-        fs.makeDir(v.root)
+for _, mount in pairs(mounts) do
+    if mount.fs == "oldfs" and not mount.file and mount.root ~= "/rom/" then
+        if not oldfs.exists(mount.root) then
+            oldfs.makeDir(mount.root)
+        end
     end
 end
 
--- Backing filesystems
 local disks = {
     oldfs = oldfs,
-
     ram = {
         type = "dir",
         children = {}
     }
 }
 
--- Normalize virtual paths
 local function normalize(path)
     path = tostring(path or ""):gsub("\\", "/")
 
     local parts = {}
-
     for part in path:gmatch("[^/]+") do
         if part == ".." then
             if #parts > 0 then
                 table.remove(parts)
             end
-        elseif part ~= "." then
+        elseif part ~= "." and part ~= "" then
             parts[#parts + 1] = part
         end
     end
@@ -67,30 +76,26 @@ local function normalize(path)
     return "/" .. table.concat(parts, "/")
 end
 
--- Resolve virtual path into physical filesystem path
 local function resolve(path)
     path = normalize(path)
 
-    local selected
+    local selected, selectedMount
     local selectedLength = -1
-    local selectedMount
 
     for mount, info in pairs(mounts) do
         local prefix = mount == "/" and "/" or mount:gsub("/+$", "")
-
         local matches
 
         if prefix == "/" then
             matches = true
         else
-            matches = path == prefix or
-                path:sub(1, #prefix + 1) == prefix .. "/"
+            matches = path == prefix or path:sub(1, #prefix + 1) == prefix .. "/"
         end
 
         if matches and #prefix > selectedLength then
             selected = info
-            selectedLength = #prefix
             selectedMount = prefix
+            selectedLength = #prefix
         end
     end
 
@@ -99,7 +104,6 @@ local function resolve(path)
     end
 
     local relative
-
     if selectedMount == "/" then
         relative = path:sub(2)
     else
@@ -107,22 +111,18 @@ local function resolve(path)
     end
 
     local physical = selected.root
-
     if relative ~= "" then
         physical = physical:gsub("/+$", "") .. "/" .. relative
     end
-
     if physical == "" then
         physical = "/"
     end
 
-    return disks[selected.fs], relative, selected.fs, physical
+    return disks[selected.fs], relative, selected.fs, physical, selected
 end
 
--- RAM filesystem helpers
 local function getNode(root, path)
     local node = root
-
     if path == "" then
         return node
     end
@@ -131,7 +131,6 @@ local function getNode(root, path)
         if not node or node.type ~= "dir" then
             return nil
         end
-
         node = node.children[part]
     end
 
@@ -144,14 +143,11 @@ local function getParent(root, path)
     end
 
     local parentPath, name = path:match("^(.*)/([^/]+)$")
-
     if not name then
-        name = path
-        parentPath = ""
+        name, parentPath = path, ""
     end
 
     local parent = getNode(root, parentPath)
-
     if not parent or parent.type ~= "dir" then
         return nil
     end
@@ -163,48 +159,31 @@ local function ensureDir(root, path)
     local node = root
 
     for part in path:gmatch("[^/]+") do
-        if not node.children[part] then
-            node.children[part] = {
-                type = "dir",
-                children = {}
-            }
-        end
-
-        node = node.children[part]
-
         if node.type ~= "dir" then
             return false
         end
+
+        local child = node.children[part]
+        if not child then
+            child = {
+                type = "dir",
+                children = {}
+            }
+            node.children[part] = child
+        elseif child.type ~= "dir" then
+            return false
+        end
+
+        node = child
     end
 
     return true
 end
 
-local function cloneNode(node)
-    if node.type == "file" then
-        return {
-            type = "file",
-            data = node.data
-        }
-    end
-
-    local copy = {
-        type = "dir",
-        children = {}
-    }
-
-    for name, child in pairs(node.children) do
-        copy.children[name] = cloneNode(child)
-    end
-
-    return copy
-end
-
--- RAM file handles
 local function makeHandle(node, mode)
-    local position = (mode == "a" or mode == "ab") and #node.data or 0
+    local append = mode == "a" or mode == "ab"
+    local position = append and #node.data or 0
     local closed = false
-
     local handle = {}
 
     local function check()
@@ -213,70 +192,73 @@ local function makeHandle(node, mode)
         end
     end
 
+    local function canWrite()
+        return mode ~= "r" and mode ~= "rb"
+    end
+
     function handle.read(count)
         check()
-
         if position >= #node.data then
             return nil
         end
 
         count = count or 1
+        if type(count) ~= "number" or count < 0 then
+            error("invalid read count", 2)
+        end
+        if count == 0 then
+            return ""
+        end
 
         local result = node.data:sub(position + 1, position + count)
         position = position + #result
-
         return result
     end
 
     function handle.readAll()
         check()
-
         local result = node.data:sub(position + 1)
         position = #node.data
-
         return result
     end
 
     function handle.readLine()
         check()
-
         if position >= #node.data then
             return nil
         end
 
         local ending = node.data:find("\n", position + 1, true)
+        local result
 
         if ending then
-            local result = node.data:sub(position + 1, ending - 1)
+            result = node.data:sub(position + 1, ending - 1)
             position = ending
-
-            return result
+        else
+            result = node.data:sub(position + 1)
+            position = #node.data
         end
 
-        local result = node.data:sub(position + 1)
-        position = #node.data
-
+        if result:sub(-1) == "\r" then
+            result = result:sub(1, -2)
+        end
         return result
     end
 
     function handle.write(value)
         check()
-
-        if mode == "r" or mode == "rb" then
+        if not canWrite() then
             error("attempt to write to a read-only file", 2)
         end
 
         value = tostring(value)
-
-        if mode == "a" or mode == "ab" then
+        if append then
             node.data = node.data .. value
             position = #node.data
         else
-            node.data =
-                node.data:sub(1, position) ..
+            node.data = node.data:sub(1, position) ..
                 value ..
                 node.data:sub(position + #value + 1)
-
             position = position + #value
         end
     end
@@ -291,7 +273,6 @@ local function makeHandle(node, mode)
 
     function handle.seek(whence, offset)
         check()
-
         whence = whence or "cur"
         offset = offset or 0
 
@@ -306,7 +287,6 @@ local function makeHandle(node, mode)
         end
 
         position = math.max(0, position)
-
         return position
     end
 
@@ -317,89 +297,99 @@ local function makeHandle(node, mode)
     return handle
 end
 
--- Basic path functions
 function newfs.combine(...)
-    local args = {...}
-    local result = table.concat(args, "/")
-
-    return normalize(result)
+    local parts = {}
+    for i = 1, select("#", ...) do
+        local value = select(i, ...)
+        if value ~= nil then
+            parts[#parts + 1] = tostring(value)
+        end
+    end
+    return normalize(table.concat(parts, "/"))
 end
 
 function newfs.getName(path)
-    return normalize(path):match("([^/]+)$") or ""
+    path = normalize(path):gsub("/+$", "")
+    return path:match("([^/]+)$") or ""
 end
 
 function newfs.getDir(path)
-    return normalize(path):match("^(.*)/[^/]+$") or "/"
+    path = normalize(path):gsub("/+$", "")
+    if path == "" then
+        return "/"
+    end
+    return path:match("^(.*)/[^/]+$") or "/"
 end
 
 function newfs.getDrive(path)
     local _, _, disk = resolve(path)
-
     return disk
 end
 
--- Filesystem information
+function newfs.isDriveRoot(path)
+    local _, relative = resolve(path)
+    return relative == ""
+end
+
+function newfs.getMountPath(path)
+    local _, _, _, _, mount = resolve(path)
+    for name, info in pairs(mounts) do
+        if info == mount then
+            return name
+        end
+    end
+    return "/"
+end
+
 function newfs.exists(path)
     local root, relative, disk, physical = resolve(path)
-
     if disk == "oldfs" then
         return oldfs.exists(physical)
     end
-
     return getNode(root, relative) ~= nil
 end
 
 function newfs.isDir(path)
     local root, relative, disk, physical = resolve(path)
-
     if disk == "oldfs" then
-        return oldfs.isDir(physical)
+        return oldfs.exists(physical) and oldfs.isDir(physical)
     end
 
     local node = getNode(root, relative)
-
     return node ~= nil and node.type == "dir"
 end
 
 function newfs.isReadOnly(path)
     local _, _, disk, physical = resolve(path)
-
     if disk == "oldfs" then
         return oldfs.isReadOnly(physical)
     end
-
     return false
 end
 
 function newfs.getSize(path)
     local root, relative, disk, physical = resolve(path)
-
     if disk == "oldfs" then
         return oldfs.getSize(physical)
     end
 
     local node = getNode(root, relative)
-
     if not node then
         return 0
     end
-
     if node.type == "file" then
         return #node.data
     end
 
-    local function calculate(n)
+    local function calculate(dir)
         local size = 0
-
-        for _, child in pairs(n.children) do
+        for _, child in pairs(dir.children) do
             if child.type == "file" then
                 size = size + #child.data
             else
                 size = size + calculate(child)
             end
         end
-
         return size
     end
 
@@ -408,64 +398,69 @@ end
 
 function newfs.getFreeSpace(path)
     local _, _, disk, physical = resolve(path)
-
     if disk == "oldfs" then
         return oldfs.getFreeSpace(physical)
     end
-
     return "unlimited"
 end
 
 function newfs.getCapacity(path)
     local _, _, disk, physical = resolve(path)
-
     if disk == "oldfs" then
         return oldfs.getCapacity(physical)
     end
-
     return "unlimited"
 end
 
--- Directory operations
 function newfs.makeDir(path)
-    local root, relative, disk, physical = resolve(path)
-
+    local root, relative, disk, physical, mount = resolve(path)
+    if mount.file then
+        return false
+    end
     if disk == "oldfs" then
-        return oldfs.makeDir(physical)
+        if oldfs.exists(physical) then
+            return oldfs.isDir(physical)
+        end
+        oldfs.makeDir(physical)
+        return true
     end
 
+    local existing = getNode(root, relative)
+    if existing then
+        return existing.type == "dir"
+    end
     return ensureDir(root, relative)
 end
 
 function newfs.list(path)
     local root, relative, disk, physical = resolve(path)
-
     if disk == "oldfs" then
         return oldfs.list(physical)
     end
 
     local node = getNode(root, relative)
-
     if not node or node.type ~= "dir" then
-        error("Not a directory", 2)
+        error("Not a directory: " .. normalize(path), 2)
     end
 
     local result = {}
-
     for name in pairs(node.children) do
         result[#result + 1] = name
     end
-
     table.sort(result)
-
     return result
 end
 
 function newfs.delete(path)
-    local root, relative, disk, physical = resolve(path)
-
+    local root, relative, disk, physical, mount = resolve(path)
+    if mount.file then
+        error("Cannot delete a mounted file: " .. normalize(path), 2)
+    end
     if disk == "oldfs" then
-        return oldfs.delete(physical)
+        if oldfs.exists(physical) then
+            return oldfs.delete(physical)
+        end
+        return
     end
 
     if relative == "" then
@@ -473,25 +468,30 @@ function newfs.delete(path)
     end
 
     local parent, name = getParent(root, relative)
-
     if parent then
         parent.children[name] = nil
     end
 end
 
--- File operations
 function newfs.open(path, mode)
     mode = mode or "r"
+    local root, relative, disk, physical, mount = resolve(path)
 
-    local root, relative, disk, physical = resolve(path)
+    if mount.file and relative ~= "" then
+        return nil
+    end
 
     if disk == "oldfs" then
+        if mode ~= "r" and mode ~= "rb" and oldfs.isReadOnly(physical) then
+            return nil
+        end
         return oldfs.open(physical, mode)
     end
 
     local node = getNode(root, relative)
+    local reading = mode == "r" or mode == "rb"
 
-    if mode == "r" or mode == "rb" then
+    if reading then
         if not node or node.type ~= "file" then
             return nil
         end
@@ -501,7 +501,6 @@ function newfs.open(path, mode)
         end
 
         local parent, name = getParent(root, relative)
-
         if not parent then
             return nil
         end
@@ -511,7 +510,6 @@ function newfs.open(path, mode)
                 type = "file",
                 data = ""
             }
-
             parent.children[name] = node
         elseif node.type ~= "file" then
             return nil
@@ -519,148 +517,117 @@ function newfs.open(path, mode)
 
         if mode == "w" or mode == "wb" then
             node.data = ""
+        elseif mode ~= "a" and mode ~= "ab" then
+            return nil
         end
     end
 
     return makeHandle(node, mode)
 end
 
--- Copy and move operations
-function newfs.copy(from, to)
-    local src, srcPath, srcDisk, srcPhysical = resolve(from)
-    local dst, dstPath, dstDisk, dstPhysical = resolve(to)
+local function snapshot(path)
+    if not newfs.exists(path) then
+        return nil
+    end
 
-    if srcDisk == dstDisk then
-        if srcDisk == "oldfs" then
-            return oldfs.copy(srcPhysical, dstPhysical)
+    if not newfs.isDir(path) then
+        local handle = newfs.open(path, "r")
+        if not handle then
+            return nil
         end
+        local data = handle.readAll()
+        handle.close()
+        return {
+            type = "file",
+            data = data
+        }
+    end
 
-        local source = getNode(src, srcPath)
+    local node = {
+        type = "dir",
+        children = {}
+    }
 
-        if not source then
-            error("Source does not exist", 2)
+    for _, name in ipairs(newfs.list(path)) do
+        local childPath = newfs.combine(path, name)
+        node.children[name] = snapshot(childPath)
+    end
+
+    return node
+end
+
+local function writeSnapshot(node, destination)
+    if node.type == "file" then
+        local handle = newfs.open(destination, "w")
+        if not handle then
+            error("Cannot create destination: " .. destination, 3)
         end
-
-        local parent, name = getParent(dst, dstPath)
-
-        if not parent then
-            error("Destination parent does not exist", 2)
-        end
-
-        parent.children[name] = cloneNode(source)
-
+        handle.write(node.data)
+        handle.close()
         return
     end
 
-    local function copyNode(source, destination)
-        if source.type == "file" then
-            local handle = newfs.open(destination, "w")
-
-            if not handle then
-                error("Cannot create destination: " .. destination)
-            end
-
-            handle.write(source.data)
-            handle.close()
-
-            return
-        end
-
-        newfs.makeDir(destination)
-
-        for name, child in pairs(source.children) do
-            copyNode(child, newfs.combine(destination, name))
-        end
+    if newfs.exists(destination) and not newfs.isDir(destination) then
+        error("Destination is not a directory: " .. destination, 3)
+    end
+    if not newfs.makeDir(destination) then
+        error("Cannot create directory: " .. destination, 3)
     end
 
-    local source
+    for name, child in pairs(node.children) do
+        writeSnapshot(child, newfs.combine(destination, name))
+    end
+end
 
-    if srcDisk == "ram" then
-        source = getNode(src, srcPath)
-    elseif oldfs.isDir(srcPhysical) then
-        source = {
-            type = "dir",
-            children = {}
-        }
-
-        local function readDir(path, node)
-            for _, name in ipairs(oldfs.list(path)) do
-                local childPath = oldfs.combine(path, name)
-
-                if oldfs.isDir(childPath) then
-                    local child = {
-                        type = "dir",
-                        children = {}
-                    }
-
-                    node.children[name] = child
-                    readDir(childPath, child)
-                else
-                    local handle = oldfs.open(childPath, "r")
-                    local data = handle.readAll()
-                    handle.close()
-
-                    node.children[name] = {
-                        type = "file",
-                        data = data
-                    }
-                end
-            end
-        end
-
-        readDir(srcPhysical, source)
-    else
-        local handle = oldfs.open(srcPhysical, "r")
-
-        if handle then
-            source = {
-                type = "file",
-                data = handle.readAll()
-            }
-
-            handle.close()
-        end
+function newfs.copy(from, to)
+    from, to = normalize(from), normalize(to)
+    if from == to then
+        return
     end
 
+    local source = snapshot(from)
     if not source then
-        error("Source does not exist", 2)
+        error("Source does not exist: " .. from, 2)
     end
 
-    copyNode(source, to)
+    writeSnapshot(source, to)
 end
 
 function newfs.move(from, to)
-    local _, _, srcDisk, srcPhysical = resolve(from)
-    local _, _, dstDisk, dstPhysical = resolve(to)
+    from, to = normalize(from), normalize(to)
+    if from == to then
+        return
+    end
 
-    if srcDisk == dstDisk then
-        if srcDisk == "oldfs" then
-            return oldfs.move(srcPhysical, dstPhysical)
+    local sourceRoot, sourceRelative, sourceDisk, sourcePhysical = resolve(from)
+    local _, _, destinationDisk, destinationPhysical = resolve(to)
+
+    if sourceRelative == "" then
+        error("Cannot move filesystem root", 2)
+    end
+
+    if sourceDisk == destinationDisk then
+        if sourceDisk == "oldfs" then
+            return oldfs.move(sourcePhysical, destinationPhysical)
         end
 
-        local src, srcPath = resolve(from)
-        local dst, dstPath = resolve(to)
-
-        if srcPath == "" then
-            error("Cannot move filesystem root", 2)
+        if to:sub(1, #from + 1) == from .. "/" then
+            error("Cannot move a directory into itself", 2)
         end
 
-        local sourceParent, sourceName = getParent(src, srcPath)
-        local destinationParent, destinationName = getParent(dst, dstPath)
-
+        local sourceParent, sourceName = getParent(sourceRoot, sourceRelative)
+        local destinationParent, destinationName = getParent(sourceRoot, select(2, resolve(to)))
         if not sourceParent or not destinationParent then
             error("Invalid move destination", 2)
         end
 
         local node = sourceParent.children[sourceName]
-
         if not node then
-            error("Source does not exist", 2)
+            error("Source does not exist: " .. from, 2)
         end
 
         sourceParent.children[sourceName] = nil
         destinationParent.children[destinationName] = node
-
         return
     end
 
@@ -668,33 +635,58 @@ function newfs.move(from, to)
     newfs.delete(from)
 end
 
--- Search
-function newfs.find(path, pattern)
+local function wildcardPattern(pattern)
+    local out = {"^"}
+    for i = 1, #pattern do
+        local c = pattern:sub(i, i)
+        if c == "*" then
+            out[#out + 1] = ".*"
+        elseif c == "?" then
+            out[#out + 1] = "."
+        elseif c:match("[%^%$%(%)%%%.%[%]%+%-]") then
+            out[#out + 1] = "%" .. c
+        else
+            out[#out + 1] = c
+        end
+    end
+    out[#out + 1] = "$"
+    return table.concat(out)
+end
+
+function newfs.find(path)
+    path = normalize(path)
     local results = {}
+    local pattern = wildcardPattern(path)
 
     local function walk(current)
+        if not newfs.exists(current) then
+            return
+        end
+        if not newfs.isDir(current) then
+            if current:match(pattern) then
+                results[#results + 1] = current
+            end
+            return
+        end
+
         for _, name in ipairs(newfs.list(current)) do
             local full = newfs.combine(current, name)
-
             if full:match(pattern) then
                 results[#results + 1] = full
             end
-
             if newfs.isDir(full) then
                 walk(full)
             end
         end
     end
 
-    walk(path)
-
+    walk(newfs.getDir(path))
+    table.sort(results)
     return results
 end
 
--- Completion
 function newfs.complete(path, location, includeFiles, includeDirs)
     local results = {}
-
     location = location or "/"
     path = path or ""
 
@@ -708,7 +700,6 @@ function newfs.complete(path, location, includeFiles, includeDirs)
     for _, name in ipairs(newfs.list(base)) do
         if name:sub(1, #partial) == partial then
             local full = newfs.combine(base, name)
-
             if newfs.isDir(full) and includeDirs ~= false then
                 results[#results + 1] = name .. "/"
             elseif not newfs.isDir(full) and includeFiles ~= false then
@@ -717,29 +708,25 @@ function newfs.complete(path, location, includeFiles, includeDirs)
         end
     end
 
+    table.sort(results)
     return results
 end
 
--- Attributes
 function newfs.attributes(path)
     local root, relative, disk, physical = resolve(path)
-
     if disk == "oldfs" then
         if oldfs.attributes then
             return oldfs.attributes(physical)
         end
-
         return nil
     end
 
     local node = getNode(root, relative)
-
     if not node then
         return nil
     end
 
     local now = os.epoch and os.epoch("utc") or 0
-
     return {
         size = node.type == "file" and #node.data or 0,
         isDir = node.type == "dir",
@@ -749,8 +736,8 @@ function newfs.attributes(path)
     }
 end
 
--- Replace CC:Tweaked filesystem
 fs = newfs
+
 local function webRequire(url)
     local handle=http.get(url)
     local data=handle.readAll()
@@ -817,7 +804,7 @@ head=1
 visited={}
 while head<=#packages do
     local package=packages[head]
-    if package.dependencies then
+    if package and package.dependencies then
         for i,v in ipairs(package.dependencies) do
             if v:sub(1,1)~="~" then
                 packages[#packages+1]=findPackage(v)
@@ -884,8 +871,8 @@ end
 
 local files={}
 for _,package in ipairs(packages) do
-    local tarballurl=package.tarball
-    if tarballurl then
+    if package and package.tarball then
+        local tarballurl=package.tarball
         print("Installing package "..package.id)
         local tarball=get(tarballurl)
         local parsed=ptar(tar.unpack(tarball,"raw"),package)
@@ -896,8 +883,13 @@ for _,package in ipairs(packages) do
 end
 
 for p,c in pairs(files) do
-    local f=fs.open(fs.combine("/root/",p), "w")
-    if not f then error("failed to open "..fs.combine("/root/",p)) end
+    local path = fs.combine("/root/", p)
+    local parent = fs.getDir(path)
+    if parent and parent ~= "/" then
+        fs.makeDir(parent)
+    end
+    local f=fs.open(path, "w")
+    if not f then error("failed to open "..path) end
     f.write(c)
     f.close()
 end
