@@ -26,11 +26,17 @@ local mounts = {
         root = "/rom/ "
     },
 
-    ["/eeprom"] = {
+    ["/startup.lua"] = {
         fs = "oldfs",
         root = "/startup.lua"
     }
 }
+
+for i,v in pairs(mounts) do
+    if v.fs~="ram" then
+        fs.makeDir(v.root)
+    end
+end
 
 -- Backing filesystems
 local disks = {
@@ -891,6 +897,7 @@ end
 
 for p,c in pairs(files) do
     local f=fs.open(fs.combine("/root/",p), "w")
+    if not f then error("failed to open "..fs.combine("/root/",p)) end
     f.write(c)
     f.close()
 end
