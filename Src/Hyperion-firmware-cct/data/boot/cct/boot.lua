@@ -145,9 +145,9 @@ local ok, err = xpcall(function()
         return content
     end
 
-    local Kernel = load(getFile("/kernel.lua"),"@Kernel")
-    local initFs = load(getFile("/cct/initdisks"),"@Init_disks")(apis)
-    local fs = load(getFile("/initfs"), "@InitFs")()
+    local Kernel = load(getFile("/$/kernel.lua"),"@Kernel")
+    local initFs = load(getFile("/$/cct/initdisks"),"@Init_disks")(apis)
+    local fs = load(getFile("/$/initfs"), "@InitFs")()
 
     if not Kernel then displaySuperBadError("Could not load kernel.") end
     if not initFs then displaySuperBadError("Could not load initdisks.") end
