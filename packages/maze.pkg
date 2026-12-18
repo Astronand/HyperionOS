@@ -1,9 +1,11 @@
 {
     "id": "maze",
-    "description": "No description provided",
-    "authors": [],
+    "description": "little school project i made",
+    "authors": [
+        "Astronand"
+    ],
     "dependencies": [],
-    "version": "0.0.0",
+    "version": "1.0.0",
     "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/maze.tar",
     "tarball_hash": "131c54ec0059884899dcd8713ac6bb85",
     "gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/maze.tar.gz",

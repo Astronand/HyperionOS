@@ -22,6 +22,7 @@
         "dbus": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/dbus.pkg",
         "deflate": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/deflate.pkg",
         "fonts": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/fonts.pkg",
+        "git": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/git.pkg",
         "gzip": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/gzip.pkg",
         "hysh": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/hysh.pkg",
         "iniparse": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/iniparse.pkg",

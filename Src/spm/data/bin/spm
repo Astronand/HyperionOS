@@ -258,7 +258,8 @@ local spm = function(...)
     end
 
     local function getMinify()
-        return requireModule("minify")
+        local ok,ret=pcall(requireModule,"minify")
+        return ok and ret
     end
 
     local function getBit32()
@@ -581,7 +582,7 @@ local spm = function(...)
         for i, v in pairs(tabl) do
             local header = v:match("^([^\n]*)") or ""
 
-            if header:sub(1, 12) == "--:Minify:--" then
+            if header:sub(1, 12) == "--:Minify:--" and (minifier or getMinify()) then
                 if not minifier then
                     minifier = getMinify()
                 end
@@ -794,48 +795,24 @@ local spm = function(...)
                 "tar.formats() did not return a table"
         end
 
+        local function makeEntry(name,prefix)
+            prefix=prefix or ""
+            return {url=pkg[prefix..name],hash=pkg[prefix..name.."_hash"]}
+        end
+
         local entries = {
-            raw = {
-                url = pkg.tarball,
-                hash = pkg.tarball_hash
-            },
-
-            gz = {
-                url = pkg.gz,
-                hash = pkg.gz_hash
-            },
-
-            zst = {
-                url = pkg.zstd,
-                hash = pkg.zstd_hash
-            },
-
-            lz4 = {
-                url = pkg.lz4,
-                hash = pkg.lz4_hash
-            }
+            raw = makeEntry("tarball"),
+            gz = makeEntry("gz"),
+            zst = makeEntry("zstd"),
+            lz4 = makeEntry("lz4")
         }
 
+        local p="test_"
         local test_entries = {
-            raw = {
-                url = pkg.test_tarball,
-                hash = pkg.test_tarball_hash
-            },
-
-            gz = {
-                url = pkg.test_gz,
-                hash = pkg.test_gz_hash
-            },
-
-            zst = {
-                url = pkg.test_zstd,
-                hash = pkg.test_zstd_hash
-            },
-
-            lz4 = {
-                url = pkg.test_lz4,
-                hash = pkg.test_lz4_hash
-            }
+            raw = makeEntry("tarball",p),
+            gz = makeEntry("gz",p),
+            zst = makeEntry("zstd",p),
+            lz4 = makeEntry("lz4",p)
         }
 
         local function getAdvertised(source)
