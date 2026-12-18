@@ -172,6 +172,7 @@ for p,c in pairs(files) do
 end
 
 print("Moving boot partition")
-fs.move("/root/boot/", "/$/")
+fs.copy("/root/boot/", "/$/")
+fs.delete("/root/boot/")
 fs.copy("/$/cct/eeprom","/startup.lua")
 dofile("/startup.lua")
