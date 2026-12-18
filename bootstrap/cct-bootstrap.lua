@@ -882,7 +882,7 @@ for _,package in ipairs(packages) do
     if tarballurl then
         print("Installing package "..package.id)
         local tarball=get(tarballurl)
-        local parsed=ptar(tar.unpack(tarball,"raw"),package.id)
+        local parsed=ptar(tar.unpack(tarball,"raw"),package)
         for f,c in pairs(parsed.data) do
             files[f]=c
         end
