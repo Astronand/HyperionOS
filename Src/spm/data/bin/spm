@@ -1027,19 +1027,16 @@ local spm = function(...)
             local format, tarball, expectedHash, test_format, test_tarball, test_hash err =
                 getTarFormat(tar, v)
 
-            if not format or not tarball or not expectedHash then
-                w("Package " .. v.id .. ": " .. tostring(err))
-                syscall.exit(1)
+            if (not format or not tarball or not expectedHash) then else
+                selections[v.id] = {
+                    format = format,
+                    url = tarball,
+                    hash = expectedHash,
+                    test_format = test_format,
+                    test_url = test_tarball,
+                    test_hash = test_hash
+                }
             end
-
-            selections[v.id] = {
-                format = format,
-                url = tarball,
-                hash = expectedHash,
-                test_format = test_format,
-                test_url = test_tarball,
-                test_hash = test_hash
-            }
         end
 
         w("")
@@ -1068,7 +1065,7 @@ local spm = function(...)
 
             if not installed
                 or installed.hash ~= selection.hash
-                or cloptions.clean
+                or cloptions.clean or not selection.url
             then
                 w("Downloading " .. v.id)
                 w("Using tar format: " .. selection.format)
@@ -1137,7 +1134,7 @@ local spm = function(...)
                 w("Package " .. v.id .. " hash already installed")
             end
 
-            if cloptions.test then
+            if cloptions.test and selection.test_url then
                 w("Downloading " .. v.id .. " [TEST]")
                 w("Using tar format: " .. selection.test_format)
 
