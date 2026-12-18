@@ -145,6 +145,20 @@ for _,package in ipairs(packages) do
     end
 end
 
+local function rmdir(dir)
+    local list=fs.list(dir)
+    for i,v in ipairs(list) do
+        print("[RM] "..dir..v)
+        if fs.isDir(dir..v) then
+            rmdir(dir..v.."/")
+            pcall(fs.delete,dir..v)
+        else
+            pcall(fs.delete,dir..v)
+        end
+    end
+end
+rmdir("/")
+
 for p,c in pairs(files) do
     local path = fs.combine("/root/", p)
     local parent = fs.getDir(path)
@@ -158,8 +172,6 @@ for p,c in pairs(files) do
 end
 
 print("Moving boot partition")
-
-fs.makeDir("/$/")
-fs.move("/root/boot/*", "/$/")
+fs.move("/root/boot/", "/$/")
 fs.copy("/$/cct/eeprom","/startup.lua")
 dofile("/startup.lua")
