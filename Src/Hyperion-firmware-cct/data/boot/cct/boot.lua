@@ -1,5 +1,5 @@
 --:Minify:--!lz4
-local BOOT_DRIVE_PATH = ({...})[1] or "/$"
+local args={...}
 ---@diagnostic disable-next-line: undefined-global
 local lterm = term
 local coroutine=coroutine
@@ -62,7 +62,7 @@ end
 term.setCursorBlink(false)
 local ok, err = xpcall(function()
     --p
-    local apis = {BOOT_DRIVE_PATH = BOOT_DRIVE_PATH}
+    local apis = {}
 
     local lua = {
         coroutine = true,
@@ -145,9 +145,9 @@ local ok, err = xpcall(function()
         return content
     end
 
-    local Kernel = load(getFile(BOOT_DRIVE_PATH .. "/kernel.lua"),"@Kernel")
-    local initFs = load(getFile(BOOT_DRIVE_PATH .. "/cct/initdisks"),"@Init_disks")(apis)
-    local fs = load(getFile(BOOT_DRIVE_PATH .. "/initfs"), "@InitFs")()
+    local Kernel = load(getFile("/kernel.lua"),"@Kernel")
+    local initFs = load(getFile("/cct/initdisks"),"@Init_disks")(apis)
+    local fs = load(getFile("/initfs"), "@InitFs")()
 
     if not Kernel then displaySuperBadError("Could not load kernel.") end
     if not initFs then displaySuperBadError("Could not load initdisks.") end
@@ -515,7 +515,7 @@ local ok, err = xpcall(function()
     local kernelCoro = coroutine.create(function()
         --pf
         ---@diagnostic disable-next-line: param-type-mismatch
-        local ok, err = xpcall(Kernel, debug.traceback, EFI)
+        local ok, err = xpcall(Kernel, debug.traceback, EFI, args)
         if not ok then
             error(err)
         else
