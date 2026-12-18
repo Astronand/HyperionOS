@@ -23,7 +23,7 @@ end
 print("Installing packages")
 local tar = webRequire("https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/bootstrap/lib/tar.lua")
 local json = webRequire("https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/bootstrap/lib/json.lua")
-local targets = {"HyperionOS-full","Hyperion-firmware-cct","lz4","wget"}
+local targets = {"HyperionOS-full","Hyperion-firmware-cct","lz4"}
 if term.setGraphicsMode then
     targets[#targets+1]="Hyperion-addon-ccpc-gfx"
 end
@@ -175,10 +175,10 @@ print("Moving boot partition")
 fs.copy("/root/boot/", "/$/")
 fs.delete("/root/boot/")
 print("Setting system startup stuff")
-fs.delete("/root/ect/sysinit/autorun/")
-fs.makeDir("/root/ect/sysinit/autorun/")
-local f=fs.open("/root/ect/sysinit/autorun/shell","w")
+fs.delete("/root/etc/sysinit/autorun/")
+fs.makeDir("/root/etc/sysinit/autorun/")
+local f=fs.open("/root/etc/sysinit/autorun/shell","w")
 f.write("syscall.exec(\"/bin/hysh\")")
 f.close()
-fs.copy("/$/cct/eeprom","/startup.lua")
-dofile("/startup.lua")
+fs.copy("/$/cct/eeprom","/eeprom")
+os.reboot()
