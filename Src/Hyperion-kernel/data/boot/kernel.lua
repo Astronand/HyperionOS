@@ -269,7 +269,7 @@ local mounted={}
 local root=false
 if not ifs.isFile("/boot/fstab") then
     kernel.log("Generating fstab", "INFO", 0x00FF00)
-    ifs.writeAllText("/boot/fstab","U $;/boot/\nV devfs0000;/dev/\nV tmpfs0000;/tmp/\nV procfs0000;/proc/"..(kernel.cloptions.rootdrive~="" and "U "..kernel.cloptions.rootdrive..";/"))
+    ifs.writeAllText("/boot/fstab",(kernel.cloptions.rootdrive~="" and "U "..kernel.cloptions.rootdrive..";/\n" or "").."U $;/boot/\nV devfs0000;/dev/\nV tmpfs0000;/tmp/\nV procfs0000;/proc/")
 end
 
 local fstab=ifs.readAllText("/boot/fstab")
