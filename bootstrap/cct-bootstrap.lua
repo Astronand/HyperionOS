@@ -898,6 +898,7 @@ print("Moving boot partition")
 
 fs.makeDir("/$/")
 fs.move("/root/boot/", "/$/")
+fs.copy("/$/cct/eeprom","/startup.lua")
 
 print("RAM filesystem initialized")
-dofile("/eeprom")
+dofile("/startup.lua")
