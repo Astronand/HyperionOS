@@ -1024,7 +1024,7 @@ local spm = function(...)
         local selections = {}
 
         for _, v in ipairs(needed) do
-            local format, tarball, expectedHash, test_format, test_tarball, test_hash err =
+            local format, tarball, expectedHash, test_format, test_tarball, test_hash =
                 getTarFormat(tar, v)
 
             if (not format or not tarball or not expectedHash) then else
@@ -1065,7 +1065,7 @@ local spm = function(...)
 
             if (not installed
                 or installed.hash ~= selection.hash
-                or cloptions.clean) and selection.url
+                or cloptions.clean) and selection and selection.url
             then
                 w("Downloading " .. v.id)
                 w("Using tar format: " .. selection.format)
@@ -1134,7 +1134,7 @@ local spm = function(...)
                 w("Package " .. v.id .. " hash already installed")
             end
 
-            if cloptions.test and selection.test_url then
+            if cloptions.test and selection and selection.test_url then
                 w("Downloading " .. v.id .. " [TEST]")
                 w("Using tar format: " .. selection.test_format)
 

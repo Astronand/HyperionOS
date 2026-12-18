@@ -14,11 +14,11 @@
     ],
     "version": "1.0.0",
     "tarball": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/spm.tar",
-    "tarball_hash": "36389f7ddadd1b70cfbe5ff87efd6486",
+    "tarball_hash": "1260664c576077795e135921fe7eac6c",
     "gz": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/spm.tar.gz",
-    "gz_hash": "698e0344cb56242dcaabd1eba2f9ef1f",
+    "gz_hash": "40ae8b5c48614aebd2eb8c68ee315d2a",
     "zstd": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/spm.tar.zst",
-    "zstd_hash": "e13ffea7be195f091aa730d0d14843a4",
+    "zstd_hash": "919adb9d6852d3ee5d9f6d5e5fd95b80",
     "lz4": "https://git.astronand.dev/Hyperion/HyperionOS/raw/branch/main/packages/raw/spm.tar.lz4",
-    "lz4_hash": "3da77b60d9ed31b2cfb76dd81cc87da6"
+    "lz4_hash": "e692335c9cfd88d7df7ed25ac9e2236b"
 }
