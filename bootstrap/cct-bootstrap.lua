@@ -33,7 +33,7 @@ local mounts = {
 }
 
 for i,v in pairs(mounts) do
-    if v.fs~="ram" then
+    if v.fs~="ram" and v.root~="/startup.lua" then
         fs.makeDir(v.root)
     end
 end
