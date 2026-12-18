@@ -1063,9 +1063,9 @@ local spm = function(...)
             local selection = selections[v.id]
             local installed = pkgdb[v.id]
 
-            if not installed
+            if (not installed
                 or installed.hash ~= selection.hash
-                or cloptions.clean or not selection.url
+                or cloptions.clean) and selection.url
             then
                 w("Downloading " .. v.id)
                 w("Using tar format: " .. selection.format)

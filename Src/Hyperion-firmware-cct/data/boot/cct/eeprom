@@ -1,5 +1,4 @@
 --:Minify:--!lz4
-local BOOT_DRIVE_PATH=({...})[1] or "/$"
 -- UnBIOS by JackMacWindows
 -- This will undo most of the changes/additions made in the BIOS, but some things may remain wrapped if `debug` is unavailable
 -- To use, just place a `bios.lua` in the root of the drive, and run this program
@@ -85,7 +84,7 @@ function _G.term.native()
     local oldshutdown = os.shutdown
     os.shutdown = function()
         os.shutdown = oldshutdown
-        return fn(BOOT_DRIVE_PATH)
+        return fn(table.unpack(args))
     end
 end
 if debug then

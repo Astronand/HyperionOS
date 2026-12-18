@@ -1,5 +1,5 @@
 --:Minify:--!lz4
-local EFI=...
+local EFI,inpArgs=...
 --pf
 EFI.beep(440, 500)
 EFI.hipwr=true
@@ -93,6 +93,86 @@ if windowsExp then
 end
 
 kernel.log("Kernel loaded.")
+kernel.log("Parsing arguments...")
+local args = {}
+local cloptions = {
+    rootdrive=""
+}
+
+local longOptions = {
+    rootdrive="rootdrive"
+}
+
+local i = 1
+
+while i <= #inpArgs do
+    local v = inpArgs[i]
+
+    local function f()
+        if type(v) ~= "string" then
+            kernel.log("Invalid argument: "..tostring(i))
+            return
+        end
+
+        if v:sub(1, 2) == "--" then
+            local opt, value = v:match("^%-%-(.-)=(.*)$")
+
+            if not opt then
+                opt = v:sub(3)
+            end
+
+            local key = longOptions[opt]
+
+            if not key then
+                kernel.log("Unrecognized option '--" .. opt .. "'.")
+                return
+            end
+
+            if type(cloptions[key]) == "boolean" then
+                if value ~= nil then
+                    kernel.log("Option '--" .. opt .. "' does not take an argument.")
+                    return
+                end
+
+                cloptions[key] = true
+            else
+                if value == nil then
+                    i = i + 1
+                    value = inpArgs[i]
+                end
+
+                if value == nil then
+                    kernel.log("Option '--" .. opt .. "' requires an argument.")
+                    return
+                end
+
+                cloptions[key] = value
+            end
+        elseif v:sub(1, 1) == "-" then
+            for j = 2, #v do
+                local opt = v:sub(j, j)
+
+                if cloptions[opt] == nil then
+                    kernel.log("Invalid option '-" .. opt .. "'.")
+                    return
+                end
+
+                if type(cloptions[opt]) ~= "boolean" then
+                    kernel.log("Option '-" .. opt .. "' requires '--" .. opt .. "=value'.")
+                    return
+                end
+
+                cloptions[opt] = true
+            end
+        else
+            args[#args + 1] = v
+        end
+    end
+    f()
+
+    i = i + 1
+end
+
 kernel.log("Mounting init disks...")
 disks.refresh()
 ifs.update(disks)
@@ -187,7 +267,7 @@ local mounted={}
 local root=false
 if not ifs.isFile("/boot/fstab") then
     kernel.log("Generating fstab", "INFO", 0x00FF00)
-    ifs.writeAllText("/boot/fstab","U $;/boot/\nV devfs0000;/dev/\nV tmpfs0000;/tmp/\nV procfs0000;/proc/")
+    ifs.writeAllText("/boot/fstab","U $;/boot/\nV devfs0000;/dev/\nV tmpfs0000;/tmp/\nV procfs0000;/proc/"..(kernel.cloptions.rootdrive))
 end
 
 local fstab=ifs.readAllText("/boot/fstab")

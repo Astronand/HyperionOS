@@ -1,6 +1,5 @@
 --:Minify:--!lz4
 local apis = ({...})[1]
-local BOOT_DRIVE_PATH = apis.BOOT_DRIVE_PATH
 local fs = apis.fs
 local native = apis.peripheral
 local peripheral = {}
@@ -226,7 +225,7 @@ local function createDisk(id, basePath, readonly, periph)
     return disk
 end
 
-internal["$"] = createDisk("$", BOOT_DRIVE_PATH, false, {
+internal["$"] = createDisk("$", "/$", false, {
     setLabel = function(label)
         local h = fs.open("/.label", "w")
         h.write(label)
