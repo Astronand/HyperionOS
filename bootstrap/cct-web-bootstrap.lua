@@ -145,15 +145,19 @@ for _,package in ipairs(packages) do
     end
 end
 
+local exclude={["/startup.lua"]=true,["/rom"]=true}
+
 local function rmdir(dir)
     local list=fs.list(dir)
     for i,v in ipairs(list) do
-        print("[RM] "..dir..v)
-        if fs.isDir(dir..v) then
-            rmdir(dir..v.."/")
-            pcall(fs.delete,dir..v)
-        else
-            pcall(fs.delete,dir..v)
+        if not exclude[dir..v] then
+            print("[RM] "..dir..v)
+            if fs.isDir(dir..v) then
+                rmdir(dir..v.."/")
+                pcall(fs.delete,dir..v)
+            else
+                pcall(fs.delete,dir..v)
+            end
         end
     end
 end
